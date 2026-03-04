@@ -1,0 +1,23 @@
+server:
+  host: 0.0.0.0
+  port: 5000
+  debug: false
+
+managed_directories:
+  example: ./example
+  logs: ./logs
+
+
+# MEDUSA Graph Editor Configuration
+# Copy this file and modify for your setup
+
+# URL to POST graph configuration to
+# The graph JSON will be sent as a POST request body
+device_url: "http://localhost:5000//graph"
+
+# Display name for the device (shown on the "Send to" button)
+device_name: "MEDUSA"
+
+# Home URL - where the logo links to
+# Set this to your main server's index page
+home_url: "/"

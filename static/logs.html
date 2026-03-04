@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEDUSA - Log Viewer</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Roboto Mono', monospace;
+            background: #fdfdfd;
+            color: #111;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* Header */
+        .header {
+            background: #fff;
+            border-bottom: 3px solid #000;
+            padding: 1.25rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .back-button {
+            background: #fff;
+            border: 2px solid #000;
+            padding: 0.5rem 1rem;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 3px 3px 0 #888;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            color: #111;
+            display: inline-block;
+        }
+
+        .back-button:hover {
+            box-shadow: 4px 4px 0 #666;
+            transform: translate(-1px, -1px);
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        /* Controls */
+        .controls {
+            background: #fff;
+            border-bottom: 2px solid #000;
+            padding: 1rem 1.5rem;
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .control-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        select {
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            padding: 0.5rem 0.75rem;
+            border: 2px solid #333;
+            background: #fff;
+            box-shadow: 2px 2px 0 #ccc;
+            font-weight: 700;
+        }
+
+        .refresh-button {
+            background: #000;
+            color: #fff;
+            border: 2px solid #000;
+            padding: 0.5rem 1rem;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 3px 3px 0 #888;
+            transition: all 0.2s ease;
+            margin-left: auto;
+        }
+
+        .refresh-button:hover {
+            background: #333;
+            box-shadow: 4px 4px 0 #666;
+        }
+
+        /* Log viewer */
+        .log-container {
+            flex: 1;
+            padding: 1.5rem;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .log-box {
+            flex: 1;
+            background: #fff;
+            border: 3px solid #000;
+            box-shadow: 4px 4px 0 #888;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .log-header {
+            background: #000;
+            color: #fff;
+            padding: 0.875rem 1rem;
+            border-bottom: 2px solid #000;
+            font-weight: 700;
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .log-content {
+            flex: 1;
+            padding: 1rem;
+            overflow-y: auto;
+            background: #f8f8f8;
+            font-size: 0.8125rem;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            max-height: calc(100vh - 250px); /* Ensure scrollability */
+        }
+
+        .log-line {
+            padding: 0.25rem 0;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .log-line:last-child {
+            border-bottom: none;
+        }
+
+        .log-empty {
+            color: #888;
+            text-align: center;
+            padding: 2rem;
+            font-style: italic;
+        }
+
+        .log-error {
+            color: #dc3545;
+            font-weight: 700;
+        }
+
+        .log-warning {
+            color: #ffc107;
+            font-weight: 700;
+        }
+
+        .log-info {
+            color: #17a2b8;
+        }
+
+        /* Jump buttons */
+        .jump-buttons {
+            position: absolute;
+            right: 1rem;
+            bottom: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .jump-button {
+            background: #000;
+            color: #fff;
+            border: 2px solid #000;
+            padding: 0.5rem;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 3px 3px 0 #888;
+            transition: all 0.2s ease;
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .jump-button:hover {
+            background: #333;
+            box-shadow: 4px 4px 0 #666;
+        }
+
+        .jump-button:active {
+            background: #555;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-left">
+            <a href="/" class="back-button">← BACK</a>
+            <h1>
+                <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" style="width: 1.4rem; height: 1.4rem; vertical-align: middle; margin-right: 0.5rem;">
+                    <circle cx="50" cy="35" r="20"/>
+                    <path d="M30 55 Q20 80 15 95 M40 55 Q35 75 30 95 M50 55 L50 95 M60 55 Q65 75 70 95 M70 55 Q80 80 85 95"/>
+                </svg>
+                LOG VIEWER
+            </h1>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="control-group">
+            <label class="control-label" for="log-select">LOG FILE:</label>
+            <select id="log-select">
+                <option value="">Loading...</option>
+            </select>
+        </div>
+        <button class="refresh-button" onclick="refreshLogs()">🔄 REFRESH</button>
+    </div>
+
+    <div class="log-container">
+        <div class="log-box">
+            <div class="log-header">
+                <span id="current-log-name">No log selected</span>
+                <span id="log-line-count">0 lines</span>
+            </div>
+            <div class="log-content" id="log-content">
+                <div class="log-empty">Select a log file to view</div>
+            </div>
+        </div>
+        <div class="jump-buttons">
+            <button class="jump-button" onclick="jumpToTop()" title="Jump to top">↑</button>
+            <button class="jump-button" onclick="jumpToBottom()" title="Jump to bottom">↓</button>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '';
+
+        // Load available log files
+        async function loadLogFiles() {
+            try {
+                const response = await fetch(`${API_BASE}/api/files/logs`);
+                const data = await response.json();
+                
+                const select = document.getElementById('log-select');
+                select.innerHTML = '';
+                
+                if (data.files && data.files.length > 0) {
+                    data.files.forEach(file => {
+                        const option = document.createElement('option');
+                        option.value = file;
+                        option.textContent = file;
+                        select.appendChild(option);
+                    });
+                    
+                    // Load first log automatically
+                    if (data.files.length > 0) {
+                        loadLogFile(data.files[0]);
+                    }
+                } else {
+                    select.innerHTML = '<option value="">No logs available</option>';
+                    document.getElementById('log-content').innerHTML = 
+                        '<div class="log-empty">No log files found</div>';
+                }
+            } catch (error) {
+                console.error('Error loading log files:', error);
+                document.getElementById('log-select').innerHTML = 
+                    '<option value="">Error loading logs</option>';
+                document.getElementById('log-content').innerHTML = 
+                    '<div class="log-error">Error loading log files: ' + error.message + '</div>';
+            }
+        }
+
+        // Load specific log file
+        async function loadLogFile(filename) {
+            if (!filename) return;
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/files/logs/${filename}`);
+                const text = await response.text();
+                
+                const logContent = document.getElementById('log-content');
+                const logName = document.getElementById('current-log-name');
+                const lineCount = document.getElementById('log-line-count');
+                
+                logName.textContent = filename;
+                
+                if (text.trim()) {
+                    const lines = text.split('\n');
+                    lineCount.textContent = `${lines.length} lines`;
+                    
+                    // Format log lines with basic highlighting
+                    const formattedLines = lines.map(line => {
+                        let className = 'log-line';
+                        if (line.toLowerCase().includes('error')) className += ' log-error';
+                        else if (line.toLowerCase().includes('warning')) className += ' log-warning';
+                        else if (line.toLowerCase().includes('info')) className += ' log-info';
+                        
+                        return `<div class="${className}">${escapeHtml(line)}</div>`;
+                    }).join('');
+                    
+                    logContent.innerHTML = formattedLines;
+                } else {
+                    lineCount.textContent = '0 lines';
+                    logContent.innerHTML = '<div class="log-empty">Log file is empty</div>';
+                }
+            } catch (error) {
+                console.error('Error loading log file:', error);
+                document.getElementById('log-content').innerHTML = 
+                    '<div class="log-error">Error loading log: ' + error.message + '</div>';
+            }
+        }
+
+        // Jump to top
+        function jumpToTop() {
+            const logContent = document.getElementById('log-content');
+            logContent.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Jump to bottom
+        function jumpToBottom() {
+            const logContent = document.getElementById('log-content');
+            logContent.scrollTo({ top: logContent.scrollHeight, behavior: 'smooth' });
+        }
+
+        // Refresh logs
+        function refreshLogs() {
+            const selectedFile = document.getElementById('log-select').value;
+            if (selectedFile) {
+                loadLogFile(selectedFile);
+            } else {
+                loadLogFiles();
+            }
+        }
+
+        // Escape HTML to prevent XSS
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Event listeners
+        document.getElementById('log-select').addEventListener('change', (e) => {
+            loadLogFile(e.target.value);
+        });
+
+        // Load logs on page load
+        loadLogFiles();
+
+        // Auto-refresh every 5 seconds
+        setInterval(refreshLogs, 5000);
+    </script>
+</body>
+</html>

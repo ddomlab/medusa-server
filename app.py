@@ -1,0 +1,89 @@
+"""
+MEDUSA Flask Application
+Main application entry point
+"""
+
+import yaml
+from pathlib import Path
+from flask import Flask, jsonify, send_from_directory
+import logging
+
+from file_management_blueprint import file_mgmt_bp, init_file_manager
+from medusa_graph_editor import create_blueprint
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+
+class MedusaApp:
+    """Main MEDUSA Flask application"""
+    
+    def __init__(self, config_path: str = "config.yml"):
+        self.app = Flask(__name__)
+        self.config_path = config_path
+        self.managed_dirs = {}
+        
+        self._load_config()
+        init_file_manager(self.managed_dirs)
+        self._register_blueprints()
+        self._register_base_routes()
+        
+        logger.info("MEDUSA application initialized")
+    
+    def _load_config(self):
+        """Load server configuration from YAML file"""
+        with open(self.config_path, 'r') as f:
+            config = yaml.safe_load(f)
+        
+        for dir_name, dir_path in config.get('managed_directories', {}).items():
+            path = Path(dir_path).resolve()
+            if not path.exists():
+                logger.warning(f"Creating directory: {path}")
+                path.mkdir(parents=True, exist_ok=True)
+            self.managed_dirs[dir_name] = path
+            logger.info(f"Registered '{dir_name}': {path}")
+        
+        self.host = config.get('server', {}).get('host', '0.0.0.0')
+        self.port = config.get('server', {}).get('port', 5000)
+        self.debug = config.get('server', {}).get('debug', False)
+    
+    def _register_blueprints(self):
+        """Register all blueprints"""
+        self.app.register_blueprint(file_mgmt_bp)
+        self.app.register_blueprint(create_blueprint(config_path=self.config_path), url_prefix='/graph')
+        logger.info("Registered file management blueprint at /api/files")
+        logger.info("Registered graph editor blueprint at /graph")
+    
+    def _register_base_routes(self):
+        """Register base application routes"""
+        
+        @self.app.route('/health', methods=['GET'])
+        def health_check():
+            return jsonify({
+                'status': 'healthy',
+                'managed_directories': list(self.managed_dirs.keys())
+            })
+        
+        @self.app.route('/', methods=['GET'])
+        def index():
+            """Serve homepage"""
+            return send_from_directory('static/', 'index.html')
+        @self.app.route('/logs', methods=['GET'])
+        def logs_page():
+            """Serve log viewer page"""
+            return send_from_directory('static/', 'logs.html')
+    
+    def register_blueprint(self, blueprint, **options):
+        """Register a custom Flask Blueprint"""
+        self.app.register_blueprint(blueprint, **options)
+        logger.info(f"Registered custom blueprint: {blueprint.name}")
+    
+    def run(self):
+        """Start the Flask server"""
+        logger.info(f"Starting MEDUSA server on {self.host}:{self.port}")
+        self.app.run(host=self.host, port=self.port, debug=self.debug)
+
+
+if __name__ == '__main__':
+    medusa_app = MedusaApp()
+    medusa_app.run()

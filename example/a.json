@@ -1,0 +1,26 @@
+{
+  "nodes": [
+    {
+      "name": "Waste Vessel",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 1000,
+        "min_volume": 0,
+        "removable": false
+      },
+      "type": "Vessel"
+    },
+    {
+      "type": "Hotplate",
+      "name": "Hotplate1",
+      "settings": {
+        "com_port": "COM1",
+        "max_rpm": 1000,
+        "max_temp": 130
+      }
+    }
+  ],
+  "links": []
+}
