@@ -5,7 +5,8 @@ server:
 
 managed_directories:
   example: ./example
-  logs: ./logs
+  logs: /home/medusa/MEDUSA/logs
+  programs: /home/medusa/MEDUSA/tasks_yaml
 
 
 # MEDUSA Graph Editor Configuration

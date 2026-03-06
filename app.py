@@ -9,7 +9,8 @@ from flask import Flask, jsonify, send_from_directory
 import logging
 
 from file_management_blueprint import file_mgmt_bp, init_file_manager
-from medusa_graph_editor import create_blueprint
+from medusa_graph_editor import create_blueprint as graph_editor_blueprint
+from medusa_yaml_editor import create_blueprint as yaml_editor_blueprint
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -50,9 +51,11 @@ class MedusaApp:
     def _register_blueprints(self):
         """Register all blueprints"""
         self.app.register_blueprint(file_mgmt_bp)
-        self.app.register_blueprint(create_blueprint(config_path=self.config_path), url_prefix='/graph')
+        self.app.register_blueprint(graph_editor_blueprint(config_path=self.config_path), url_prefix='/graph')
+        self.app.register_blueprint(yaml_editor_blueprint(config_path=self.config_path), url_prefix='/program')
         logger.info("Registered file management blueprint at /api/files")
         logger.info("Registered graph editor blueprint at /graph")
+        logger.info("Registered YAML editor blueprint at /program")
     
     def _register_base_routes(self):
         """Register base application routes"""
