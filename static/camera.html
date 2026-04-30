@@ -372,12 +372,21 @@
                 if (data.status === 'live' && data.watch_url) {
                     showStreamUrl(data.watch_url);
                     saveToHistory(data);
-                } else {
-                    showStreamUrl(null);
+                    return true;
                 }
-            } catch {
-                showStreamUrl(null);
+            } catch { /* ignore */ }
+            showStreamUrl(null);
+            return false;
+        }
+
+        async function pollForStreamUrl(timeoutMs = 30000, intervalMs = 2000) {
+            const deadline = Date.now() + timeoutMs;
+            while (Date.now() < deadline) {
+                const found = await fetchStreamInfo();
+                if (found) return;
+                await new Promise(r => setTimeout(r, intervalMs));
             }
+            log('Timed out waiting for stream URL.', 'error');
         }
 
         async function refreshStatus() {
@@ -401,6 +410,12 @@
                 const data = await res.json();
                 log(data.output || (data.success ? 'Stream started.' : 'Start failed.'),
                     data.success ? 'success' : 'error');
+                if (data.success) {
+                    await refreshStatus();
+                    log('Waiting for stream URL...', 'info');
+                    pollForStreamUrl();
+                    return;
+                }
             } catch (err) {
                 log(`Error: ${err.message}`, 'error');
             }
