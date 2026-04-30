@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEDUSA - Camera</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Roboto Mono', monospace;
+            background: #fdfdfd;
+            color: #111;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .header {
+            background: #fff;
+            border-bottom: 3px solid #000;
+            padding: 1.25rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .back-button {
+            background: #fff;
+            border: 2px solid #000;
+            padding: 0.5rem 1rem;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 3px 3px 0 #888;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            color: #111;
+            display: inline-block;
+        }
+
+        .back-button:hover {
+            box-shadow: 4px 4px 0 #666;
+            transform: translate(-1px, -1px);
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .content {
+            flex: 1;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        /* Status panel */
+        .status-panel {
+            background: #fff;
+            border: 3px solid #000;
+            box-shadow: 4px 4px 0 #888;
+        }
+
+        .panel-header {
+            background: #000;
+            color: #fff;
+            padding: 0.875rem 1rem;
+            font-weight: 700;
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .panel-body {
+            padding: 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .status-indicator {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 2px solid #000;
+            flex-shrink: 0;
+            transition: background 0.3s;
+        }
+
+        .status-indicator.active   { background: #22c55e; }
+        .status-indicator.inactive { background: #ef4444; }
+        .status-indicator.unknown  { background: #aaa; }
+
+        .status-text {
+            font-size: 1rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* Controls */
+        .controls-panel {
+            background: #fff;
+            border: 3px solid #000;
+            box-shadow: 4px 4px 0 #888;
+        }
+
+        .controls-body {
+            padding: 1.25rem;
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .action-button {
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 700;
+            padding: 0.75rem 1.5rem;
+            border: 2px solid #000;
+            cursor: pointer;
+            box-shadow: 3px 3px 0 #888;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .action-button:hover:not(:disabled) {
+            box-shadow: 4px 4px 0 #666;
+            transform: translate(-1px, -1px);
+        }
+
+        .action-button:active:not(:disabled) {
+            box-shadow: 1px 1px 0 #888;
+            transform: translate(2px, 2px);
+        }
+
+        .action-button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .btn-start {
+            background: #000;
+            color: #fff;
+        }
+
+        .btn-stop {
+            background: #fff;
+            color: #000;
+        }
+
+        .btn-refresh {
+            background: #fff;
+            color: #000;
+            margin-left: auto;
+        }
+
+        /* Output log */
+        .output-panel {
+            background: #fff;
+            border: 3px solid #000;
+            box-shadow: 4px 4px 0 #888;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .output-content {
+            flex: 1;
+            padding: 1rem;
+            overflow-y: auto;
+            background: #f8f8f8;
+            font-size: 0.8125rem;
+            line-height: 1.6;
+        }
+
+        .output-entry {
+            padding: 0.35rem 0;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex;
+            gap: 0.75rem;
+        }
+
+        .output-entry:last-child { border-bottom: none; }
+
+        .output-time {
+            color: #888;
+            flex-shrink: 0;
+        }
+
+        .output-msg { flex: 1; }
+
+        .output-entry.success .output-msg { color: #22c55e; font-weight: 700; }
+        .output-entry.error   .output-msg { color: #ef4444; font-weight: 700; }
+        .output-entry.info    .output-msg { color: #111; }
+
+        .output-empty {
+            color: #888;
+            font-style: italic;
+            padding: 1rem 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-left">
+            <a href="/" class="back-button">← BACK</a>
+            <h1>
+                <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" style="width: 1.4rem; height: 1.4rem; vertical-align: middle; margin-right: 0.5rem;">
+                    <circle cx="50" cy="35" r="20"/>
+                    <path d="M30 55 Q20 80 15 95 M40 55 Q35 75 30 95 M50 55 L50 95 M60 55 Q65 75 70 95 M70 55 Q80 80 85 95"/>
+                </svg>
+                CAMERA
+            </h1>
+        </div>
+    </div>
+
+    <div class="content">
+        <div class="status-panel">
+            <div class="panel-header">Stream Status</div>
+            <div class="panel-body">
+                <div class="status-indicator unknown" id="status-dot"></div>
+                <span class="status-text" id="status-text">Checking...</span>
+            </div>
+        </div>
+
+        <div class="controls-panel">
+            <div class="panel-header">Controls</div>
+            <div class="controls-body">
+                <button class="action-button btn-start" id="btn-start" onclick="startStream()" disabled>▶ Start Stream</button>
+                <button class="action-button btn-stop"  id="btn-stop"  onclick="stopStream()"  disabled>■ Stop Stream</button>
+                <button class="action-button btn-refresh"              onclick="refreshStatus()">↺ Refresh Status</button>
+            </div>
+        </div>
+
+        <div class="output-panel">
+            <div class="panel-header">Output</div>
+            <div class="output-content" id="output-content">
+                <div class="output-empty">No actions taken yet.</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = '/api/camera';
+
+        function timestamp() {
+            return new Date().toLocaleTimeString('en-GB', { hour12: false });
+        }
+
+        function log(msg, type = 'info') {
+            const container = document.getElementById('output-content');
+            const empty = container.querySelector('.output-empty');
+            if (empty) empty.remove();
+
+            const entry = document.createElement('div');
+            entry.className = `output-entry ${type}`;
+            entry.innerHTML = `<span class="output-time">[${timestamp()}]</span><span class="output-msg">${escapeHtml(msg)}</span>`;
+            container.prepend(entry);
+        }
+
+        function setStatus(status) {
+            const dot  = document.getElementById('status-dot');
+            const text = document.getElementById('status-text');
+            const startBtn = document.getElementById('btn-start');
+            const stopBtn  = document.getElementById('btn-stop');
+
+            dot.className  = `status-indicator ${status}`;
+            text.textContent = status.toUpperCase();
+
+            startBtn.disabled = (status === 'active');
+            stopBtn.disabled  = (status !== 'active');
+        }
+
+        async function refreshStatus() {
+            try {
+                const res  = await fetch(`${API}/status`);
+                const data = await res.json();
+                setStatus(data.status);
+                log(`Status: ${data.status}`, 'info');
+            } catch (err) {
+                setStatus('unknown');
+                log(`Error fetching status: ${err.message}`, 'error');
+            }
+        }
+
+        async function startStream() {
+            log('Starting stream...', 'info');
+            document.getElementById('btn-start').disabled = true;
+            try {
+                const res  = await fetch(`${API}/start`, { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    log(data.output || 'Stream started.', 'success');
+                } else {
+                    log(`Start failed: ${data.output || '(no output)'}`, 'error');
+                }
+            } catch (err) {
+                log(`Error: ${err.message}`, 'error');
+            }
+            await refreshStatus();
+        }
+
+        async function stopStream() {
+            log('Stopping stream...', 'info');
+            document.getElementById('btn-stop').disabled = true;
+            try {
+                const res  = await fetch(`${API}/stop`, { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    log(data.output || 'Stream stopped.', 'success');
+                } else {
+                    log(`Stop failed: ${data.output || '(no output)'}`, 'error');
+                }
+            } catch (err) {
+                log(`Error: ${err.message}`, 'error');
+            }
+            await refreshStatus();
+        }
+
+        function escapeHtml(text) {
+            const d = document.createElement('div');
+            d.textContent = text;
+            return d.innerHTML;
+        }
+
+        refreshStatus();
+    </script>
+</body>
+</html>

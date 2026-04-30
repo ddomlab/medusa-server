@@ -9,6 +9,7 @@ from flask import Flask, jsonify, send_from_directory
 import logging
 
 from file_management_blueprint import file_mgmt_bp, init_file_manager
+from camera_blueprint import camera_bp
 from medusa_graph_editor import create_blueprint as graph_editor_blueprint
 from medusa_yaml_editor import create_blueprint as yaml_editor_blueprint
 from medusa_file_management import create_blueprint as file_management_blueprint
@@ -52,6 +53,7 @@ class MedusaApp:
     def _register_blueprints(self):
         """Register all blueprints"""
         self.app.register_blueprint(file_mgmt_bp)
+        self.app.register_blueprint(camera_bp, url_prefix='/api/camera')
         self.app.register_blueprint(graph_editor_blueprint(config_path=self.config_path), url_prefix='/graph')
         self.app.register_blueprint(yaml_editor_blueprint(config_path=self.config_path), url_prefix='/program')
         self.app.register_blueprint(file_management_blueprint(config_path=self.config_path), url_prefix='/files')
@@ -77,6 +79,11 @@ class MedusaApp:
         def logs_page():
             """Serve log viewer page"""
             return send_from_directory('static/', 'logs.html')
+
+        @self.app.route('/camera', methods=['GET'])
+        def camera_page():
+            """Serve camera control page"""
+            return send_from_directory('static/', 'camera.html')
     
     def register_blueprint(self, blueprint, **options):
         """Register a custom Flask Blueprint"""
