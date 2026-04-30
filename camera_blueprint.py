@@ -6,7 +6,7 @@ from flask import Blueprint, jsonify
 camera_bp = Blueprint('camera', __name__)
 
 _SSH_PREFIX = [
-    'ssh',
+    '/usr/bin/ssh',
     '-o', 'BatchMode=yes',
     '-o', 'ConnectTimeout=5',
     'picam@picam',
