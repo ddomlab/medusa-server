@@ -186,42 +186,162 @@
             padding: 2rem;
         }
 
-        /* Info section */
-        .info-section {
-            background: #fff;
-            border: 2px solid #333;
-            padding: 1rem;
-            box-shadow: 2px 2px 0 #ccc;
+        /* Experiment control panel */
+        .control-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
         }
 
-        .info-section h3 {
-            font-size: 0.875rem;
-            font-weight: 700;
-            margin-bottom: 0.75rem;
-            text-transform: uppercase;
-        }
-
-        .info-section p {
-            font-size: 0.875rem;
-            line-height: 1.5;
-            color: #333;
-        }
-
-        /* Placeholder box */
-        .placeholder-box {
+        .panel-block {
             background: #fff;
             border: 3px solid #000;
             box-shadow: 4px 4px 0 #888;
-            min-height: 500px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
         }
 
-        .placeholder-text {
-            color: #888;
+        .panel-header {
+            background: #000;
+            color: #fff;
+            padding: 0.75rem 1rem;
+            font-weight: 700;
             font-size: 0.875rem;
-            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .panel-body {
+            padding: 1.25rem;
+        }
+
+        /* Status cards */
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+        }
+
+        .status-card {
+            background: #f8f8f8;
+            border: 2px solid #333;
+            padding: 0.875rem 1rem;
+            box-shadow: 2px 2px 0 #ccc;
+        }
+
+        .status-card-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #666;
+            margin-bottom: 0.5rem;
+        }
+
+        .status-card-value {
+            font-size: 1.1rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .dot {
+            width: 10px;
+            height: 10px;
+            border: 2px solid #000;
+            flex-shrink: 0;
+        }
+
+        .dot-running { background: #28a745; }
+        .dot-stopped { background: #ccc; }
+        .dot-busy    { background: #f0a500; }
+
+        /* Launch controls */
+        .launch-row {
+            display: flex;
+            gap: 0.75rem;
+            align-items: stretch;
+        }
+
+        .program-select {
+            flex: 1;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 700;
+            padding: 0.75rem 0.875rem;
+            border: 2px solid #333;
+            background: #f8f8f8;
+            appearance: none;
+            -webkit-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23000' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.875rem center;
+            padding-right: 2.25rem;
+            cursor: pointer;
+        }
+
+        .program-select:disabled {
+            color: #888;
+            cursor: not-allowed;
+        }
+
+        .action-btn {
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 700;
+            padding: 0.75rem 1.5rem;
+            border: 2px solid #000;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .action-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .btn-start {
+            background: #000;
+            color: #fff;
+            box-shadow: 3px 3px 0 #555;
+        }
+
+        .btn-start:not(:disabled):hover {
+            background: #222;
+            box-shadow: 1px 1px 0 #555;
+            transform: translate(2px, 2px);
+        }
+
+        .btn-stop {
+            background: #c0392b;
+            color: #fff;
+            border-color: #c0392b;
+            box-shadow: 3px 3px 0 #7b241c;
+        }
+
+        .btn-stop:not(:disabled):hover {
+            background: #a93226;
+            box-shadow: 1px 1px 0 #7b241c;
+            transform: translate(2px, 2px);
+        }
+
+        .btn-busy {
+            background: #888;
+            color: #fff;
+            border-color: #888;
+            box-shadow: 3px 3px 0 #555;
+        }
+
+        .error-msg {
+            margin-top: 0.75rem;
+            padding: 0.625rem 0.875rem;
+            background: #fdf0f0;
+            border: 2px solid #c0392b;
+            font-size: 0.8rem;
+            color: #c0392b;
+            display: none;
         }
 
         /* Responsive */
@@ -283,10 +403,209 @@
         </aside>
 
         <main class="main-content">
-            <div class="placeholder-box">
-                <div class="placeholder-text">Status monitor coming soon...</div>
+            <div class="control-panel">
+
+                <!-- Status monitor -->
+                <div class="panel-block">
+                    <div class="panel-header">Experiment Status</div>
+                    <div class="panel-body">
+                        <div class="status-grid">
+                            <div class="status-card">
+                                <div class="status-card-label">Status</div>
+                                <div class="status-card-value" id="stat-status">
+                                    <span class="dot dot-stopped" id="stat-dot"></span>
+                                    <span id="stat-label">STOPPED</span>
+                                </div>
+                            </div>
+                            <div class="status-card">
+                                <div class="status-card-label">PID</div>
+                                <div class="status-card-value" id="stat-pid">—</div>
+                            </div>
+                            <div class="status-card">
+                                <div class="status-card-label">Elapsed</div>
+                                <div class="status-card-value" id="stat-elapsed">—</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Launch controls -->
+                <div class="panel-block">
+                    <div class="panel-header">Launch Program</div>
+                    <div class="panel-body">
+                        <div class="launch-row">
+                            <select class="program-select" id="program-select">
+                                <option value="">Loading programs…</option>
+                            </select>
+                            <button class="action-btn btn-start" id="action-btn" disabled>▶ START</button>
+                        </div>
+                        <div class="error-msg" id="error-msg"></div>
+                    </div>
+                </div>
+
             </div>
         </main>
     </div>
+
+    <script>
+    (() => {
+        const elDot      = document.getElementById('stat-dot');
+        const elLabel    = document.getElementById('stat-label');
+        const elPid      = document.getElementById('stat-pid');
+        const elElapsed  = document.getElementById('stat-elapsed');
+        const elSelect   = document.getElementById('program-select');
+        const elBtn      = document.getElementById('action-btn');
+        const elError    = document.getElementById('error-msg');
+        const headerDot  = document.querySelector('.status-indicator');
+
+        let state = { running: false, pid: null, started_at: null };
+        let elapsedTimer = null;
+
+        // ── helpers ─────────────────────────────────────────────────────────
+
+        function showError(msg) {
+            elError.textContent = msg;
+            elError.style.display = 'block';
+        }
+
+        function clearError() {
+            elError.style.display = 'none';
+        }
+
+        function fmtElapsed(isoStart) {
+            const secs = Math.floor((Date.now() - new Date(isoStart).getTime()) / 1000);
+            if (secs < 0) return '0:00:00';
+            const h = Math.floor(secs / 3600);
+            const m = Math.floor((secs % 3600) / 60);
+            const s = secs % 60;
+            return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+        }
+
+        function applyState(s) {
+            state = s;
+
+            if (s.running) {
+                elDot.className    = 'dot dot-running';
+                elLabel.textContent = 'RUNNING';
+                elPid.textContent  = s.pid ?? '—';
+                headerDot.style.background = '#28a745';
+
+                clearInterval(elapsedTimer);
+                if (s.started_at) {
+                    elElapsed.textContent = fmtElapsed(s.started_at);
+                    elapsedTimer = setInterval(() => {
+                        elElapsed.textContent = fmtElapsed(s.started_at);
+                    }, 1000);
+                } else {
+                    elElapsed.textContent = '—';
+                }
+
+                elSelect.disabled   = true;
+                elBtn.textContent   = '■ STOP';
+                elBtn.className     = 'action-btn btn-stop';
+                elBtn.disabled      = false;
+            } else {
+                elDot.className    = 'dot dot-stopped';
+                elLabel.textContent = 'STOPPED';
+                elPid.textContent  = '—';
+                elElapsed.textContent = '—';
+                headerDot.style.background = '#ccc';
+
+                clearInterval(elapsedTimer);
+
+                elSelect.disabled   = false;
+                elBtn.textContent   = '▶ START';
+                elBtn.className     = 'action-btn btn-start';
+                elBtn.disabled      = (elSelect.value === '');
+            }
+        }
+
+        function setBusy(msg) {
+            elDot.className    = 'dot dot-busy';
+            elLabel.textContent = msg;
+            headerDot.style.background = '#f0a500';
+            elSelect.disabled  = true;
+            elBtn.className    = 'action-btn btn-busy';
+            elBtn.disabled     = true;
+            clearInterval(elapsedTimer);
+        }
+
+        // ── poll status ──────────────────────────────────────────────────────
+
+        async function pollStatus() {
+            try {
+                const r = await fetch('/control/status');
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                applyState(await r.json());
+            } catch (e) {
+                // silently keep last known state; header dot turns grey on real outage
+            }
+        }
+
+        // ── load program list ────────────────────────────────────────────────
+
+        async function loadPrograms() {
+            try {
+                const r = await fetch('/api/files/programs?pattern=*.yaml');
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                const data = await r.json();
+                const files = data.files ?? [];
+
+                elSelect.innerHTML = files.length
+                    ? '<option value="">— select a program —</option>' +
+                      files.map(f => `<option value="${f}">${f}</option>`).join('')
+                    : '<option value="">No .yaml files found</option>';
+            } catch (e) {
+                elSelect.innerHTML = '<option value="">Failed to load programs</option>';
+            }
+            // Re-apply button enable/disable based on selection
+            if (!state.running) elBtn.disabled = (elSelect.value === '');
+        }
+
+        // ── actions ──────────────────────────────────────────────────────────
+
+        elSelect.addEventListener('change', () => {
+            if (!state.running) elBtn.disabled = (elSelect.value === '');
+        });
+
+        elBtn.addEventListener('click', async () => {
+            clearError();
+            if (state.running) {
+                // STOP
+                setBusy('STOPPING…');
+                try {
+                    const r = await fetch('/control/stop', { method: 'POST' });
+                    const d = await r.json();
+                    if (!r.ok) showError(d.error ?? 'Stop failed');
+                } catch (e) {
+                    showError('Network error');
+                }
+            } else {
+                // START
+                const yaml_file = elSelect.value;
+                if (!yaml_file) return;
+                setBusy('STARTING…');
+                try {
+                    const r = await fetch('/control/start', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ yaml_file })
+                    });
+                    const d = await r.json();
+                    if (!r.ok) { showError(d.error ?? 'Start failed'); await pollStatus(); return; }
+                } catch (e) {
+                    showError('Network error');
+                }
+            }
+            await pollStatus();
+        });
+
+        // ── init ─────────────────────────────────────────────────────────────
+
+        pollStatus();
+        loadPrograms();
+        setInterval(pollStatus, 3000);
+    })();
+    </script>
 </body>
 </html>

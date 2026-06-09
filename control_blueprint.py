@@ -1,0 +1,177 @@
+"""
+MEDUSA experiment process control blueprint.
+
+Endpoints:
+  POST /control/start   {"yaml_file": "name.yaml"}  — launch experiment
+  POST /control/stop                                 — stop running experiment
+  GET  /control/status                               — check if running
+"""
+
+import os
+import signal
+import subprocess
+import threading
+import time
+import logging
+from datetime import datetime, timezone
+from pathlib import Path
+
+import yaml
+from flask import Blueprint, jsonify, request
+
+logger = logging.getLogger(__name__)
+
+
+def create_blueprint(config_path: str = "config.yml"):
+    bp = Blueprint("control", __name__)
+
+    with open(config_path, "r") as f:
+        config = yaml.safe_load(f)
+
+    ctrl = config.get("control", {})
+
+    python_exe_config_file = Path(
+        ctrl.get("python_exe_config", "~/MEDUSA/python_exe.txt")
+    ).expanduser()
+
+    experiment_runner = Path(
+        ctrl.get("experiment_runner", "~/MEDUSA/experimentrunner.py")
+    ).expanduser()
+
+    tasks_yaml_dir = Path(
+        ctrl.get("tasks_yaml_dir", "~/MEDUSA/tasks_yaml")
+    ).expanduser()
+
+    pid_file = Path(ctrl.get("pid_file", "/tmp/medusa_experiment.pid"))
+    start_file = pid_file.with_suffix(".start")
+    stderr_log = Path(ctrl.get("stderr_log", "/tmp/medusa_experiment.err"))
+
+    # ------------------------------------------------------------------ helpers
+
+    def _python_exe() -> str:
+        if python_exe_config_file.exists():
+            exe = python_exe_config_file.read_text().strip()
+            if exe:
+                return exe
+        return str(Path("~/miniconda3/envs/medusa-dev/bin/python").expanduser())
+
+    def _read_pid() -> int | None:
+        try:
+            return int(pid_file.read_text().strip())
+        except (FileNotFoundError, ValueError):
+            return None
+
+    def _is_running(pid: int | None) -> bool:
+        if pid is None:
+            return False
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True  # exists but not ours to signal
+
+    def _reaper(proc: subprocess.Popen):
+        """Daemon thread: reaps zombie and removes PID/start files when process exits."""
+        proc.wait()
+        pid_file.unlink(missing_ok=True)
+        start_file.unlink(missing_ok=True)
+        logger.info(f"Experiment process {proc.pid} exited (rc={proc.returncode})")
+
+    # ----------------------------------------------------------------- routes
+
+    @bp.route("/start", methods=["POST"])
+    def start_experiment():
+        data = request.get_json(silent=True) or {}
+        yaml_file = data.get("yaml_file", "").strip()
+        if not yaml_file:
+            return jsonify({"error": "yaml_file is required"}), 400
+
+        pid = _read_pid()
+        if _is_running(pid):
+            return jsonify({"error": "experiment already running", "pid": pid}), 409
+
+        yaml_path = tasks_yaml_dir / yaml_file
+        if not yaml_path.exists():
+            return jsonify({"error": f"yaml file not found: {yaml_file}"}), 404
+
+        python_exe = _python_exe()
+        cmd = [python_exe, str(experiment_runner), str(yaml_path)]
+
+        try:
+            stderr_fh = open(stderr_log, "w")
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=stderr_fh,
+                start_new_session=True,  # detach from terminal; survives server restart
+            )
+            stderr_fh.close()  # parent's fd copy can close; child keeps its own
+
+            now = datetime.now(timezone.utc).isoformat()
+            pid_file.write_text(str(proc.pid))
+            start_file.write_text(now)
+            threading.Thread(target=_reaper, args=(proc,), daemon=True).start()
+
+            logger.info(f"Started experiment pid={proc.pid} yaml={yaml_file}")
+            return jsonify({"status": "started", "pid": proc.pid, "yaml_file": yaml_file, "started_at": now})
+
+        except Exception as exc:
+            logger.error(f"Failed to start experiment: {exc}")
+            return jsonify({"error": str(exc)}), 500
+
+    @bp.route("/stop", methods=["POST"])
+    def stop_experiment():
+        pid = _read_pid()
+        if not _is_running(pid):
+            pid_file.unlink(missing_ok=True)
+            return jsonify({"status": "not_running"})
+
+        try:
+            pgid = os.getpgid(pid)
+        except ProcessLookupError:
+            pid_file.unlink(missing_ok=True)
+            return jsonify({"status": "not_running"})
+
+        # Graceful shutdown first
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError:
+            pid_file.unlink(missing_ok=True)
+            return jsonify({"status": "not_running"})
+
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if not _is_running(pid):
+                break
+            time.sleep(0.25)
+
+        if _is_running(pid):
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+                logger.warning(f"SIGKILL sent to pgid={pgid} (pid={pid})")
+            except ProcessLookupError:
+                pass
+
+        pid_file.unlink(missing_ok=True)
+        start_file.unlink(missing_ok=True)
+        logger.info(f"Stopped experiment pid={pid}")
+        return jsonify({"status": "stopped", "pid": pid})
+
+    @bp.route("/status", methods=["GET"])
+    def experiment_status():
+        pid = _read_pid()
+        running = _is_running(pid)
+        if not running:
+            pid_file.unlink(missing_ok=True)
+            start_file.unlink(missing_ok=True)
+        started_at = None
+        if running:
+            try:
+                started_at = start_file.read_text().strip()
+            except FileNotFoundError:
+                pass
+        return jsonify({"running": running, "pid": pid if running else None, "started_at": started_at})
+
+    return bp

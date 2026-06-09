@@ -9,6 +9,24 @@ managed_directories:
   programs: /home/medusa/MEDUSA/tasks_yaml
 
 
+control:
+  # Path to a plain-text file containing the python executable to use.
+  # Edit this file over SSH to change interpreters without restarting the server.
+  python_exe_config: ~/MEDUSA/python_exe.txt
+
+  # Absolute path to experimentrunner.py
+  experiment_runner: ~/MEDUSA/experimentrunner.py
+
+  # Directory that holds task YAML files
+  tasks_yaml_dir: ~/MEDUSA/tasks_yaml
+
+  # PID file written on start, removed on exit
+  pid_file: /tmp/medusa_experiment.pid
+
+  # stderr from the experiment process (useful for diagnosing crashes)
+  stderr_log: /tmp/medusa_experiment.err
+
+
 # MEDUSA Graph Editor Configuration
 # Copy this file and modify for your setup
 
