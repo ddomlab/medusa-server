@@ -97,7 +97,7 @@ def create_blueprint(config_path: str = "config.yml"):
             return jsonify({"error": f"yaml file not found: {yaml_file}"}), 404
 
         python_exe = _python_exe()
-        cmd = [python_exe, str(experiment_runner), str(yaml_path)]
+        cmd = [python_exe, str(experiment_runner), str(yaml_path), "--yes"]
 
         try:
             stderr_fh = open(stderr_log, "w")
