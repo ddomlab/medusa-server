@@ -344,6 +344,54 @@
             display: none;
         }
 
+        /* Manual intervention banner */
+        .intervention-banner {
+            display: none;
+            background: #fff8e1;
+            border: 3px solid #f0a500;
+            box-shadow: 4px 4px 0 #c47d00;
+        }
+
+        .intervention-banner.visible {
+            display: block;
+        }
+
+        .intervention-header {
+            background: #f0a500;
+            color: #000;
+            padding: 0.75rem 1rem;
+            font-weight: 700;
+            font-size: 0.875rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .intervention-body {
+            padding: 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .intervention-message {
+            flex: 1;
+            font-size: 0.9rem;
+            font-weight: 700;
+        }
+
+        .btn-continue {
+            background: #f0a500;
+            color: #000;
+            border-color: #c47d00;
+            box-shadow: 3px 3px 0 #c47d00;
+        }
+
+        .btn-continue:not(:disabled):hover {
+            background: #d4930a;
+            box-shadow: 1px 1px 0 #c47d00;
+            transform: translate(2px, 2px);
+        }
+
         /* Responsive */
         @media (max-width: 768px) {
             .container {
@@ -429,6 +477,15 @@
                     </div>
                 </div>
 
+                <!-- Manual intervention banner -->
+                <div class="intervention-banner" id="intervention-banner">
+                    <div class="intervention-header">⚠ Manual Intervention Required</div>
+                    <div class="intervention-body">
+                        <div class="intervention-message" id="intervention-message"></div>
+                        <button class="action-btn btn-continue" id="continue-btn">Continue</button>
+                    </div>
+                </div>
+
                 <!-- Launch controls -->
                 <div class="panel-block">
                     <div class="panel-header">Launch Program</div>
@@ -449,16 +506,19 @@
 
     <script>
     (() => {
-        const elDot      = document.getElementById('stat-dot');
-        const elLabel    = document.getElementById('stat-label');
-        const elPid      = document.getElementById('stat-pid');
-        const elElapsed  = document.getElementById('stat-elapsed');
-        const elSelect   = document.getElementById('program-select');
-        const elBtn      = document.getElementById('action-btn');
-        const elError    = document.getElementById('error-msg');
-        const headerDot  = document.querySelector('.status-indicator');
+        const elDot          = document.getElementById('stat-dot');
+        const elLabel        = document.getElementById('stat-label');
+        const elPid          = document.getElementById('stat-pid');
+        const elElapsed      = document.getElementById('stat-elapsed');
+        const elSelect       = document.getElementById('program-select');
+        const elBtn          = document.getElementById('action-btn');
+        const elError        = document.getElementById('error-msg');
+        const headerDot      = document.querySelector('.status-indicator');
+        const elIntervention = document.getElementById('intervention-banner');
+        const elIntMsg       = document.getElementById('intervention-message');
+        const elContBtn      = document.getElementById('continue-btn');
 
-        let state = { running: false, pid: null, started_at: null };
+        let state = { running: false, pid: null, started_at: null, intervention: null };
         let elapsedTimer = null;
 
         // ── helpers ─────────────────────────────────────────────────────────
@@ -484,11 +544,19 @@
         function applyState(s) {
             state = s;
 
+            if (s.intervention) {
+                elIntMsg.textContent = s.intervention.message;
+                elIntervention.classList.add('visible');
+                elContBtn.disabled = false;
+            } else {
+                elIntervention.classList.remove('visible');
+            }
+
             if (s.running) {
                 elDot.className    = 'dot dot-running';
-                elLabel.textContent = 'RUNNING';
+                elLabel.textContent = s.intervention ? 'WAITING' : 'RUNNING';
                 elPid.textContent  = s.pid ?? '—';
-                headerDot.style.background = '#28a745';
+                headerDot.style.background = s.intervention ? '#f0a500' : '#28a745';
 
                 clearInterval(elapsedTimer);
                 if (s.started_at) {
@@ -596,6 +664,22 @@
                 } catch (e) {
                     showError('Network error');
                 }
+            }
+            await pollStatus();
+        });
+
+        elContBtn.addEventListener('click', async () => {
+            elContBtn.disabled = true;
+            try {
+                const r = await fetch('/control/continue', { method: 'POST' });
+                if (!r.ok) {
+                    const d = await r.json();
+                    showError(d.error ?? 'Continue failed');
+                    elContBtn.disabled = false;
+                }
+            } catch (e) {
+                showError('Network error');
+                elContBtn.disabled = false;
             }
             await pollStatus();
         });
