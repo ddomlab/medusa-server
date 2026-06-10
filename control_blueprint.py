@@ -106,6 +106,7 @@ def create_blueprint(config_path: str = "config.yml"):
             stderr_fh = open(stderr_log, "w")
             proc = subprocess.Popen(
                 cmd,
+                stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=stderr_fh,
                 start_new_session=True,  # detach from terminal; survives server restart
