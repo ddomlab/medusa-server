@@ -392,6 +392,27 @@
             transform: translate(2px, 2px);
         }
 
+        /* Log panel */
+        .log-panel pre {
+            margin: 0;
+            padding: 1rem;
+            background: #111;
+            color: #e0e0e0;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.75rem;
+            line-height: 1.5;
+            min-height: 8rem;
+            max-height: 16rem;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .log-empty-msg {
+            color: #666;
+            font-style: italic;
+        }
+
         /* Responsive */
         @media (max-width: 768px) {
             .container {
@@ -500,6 +521,12 @@
                     </div>
                 </div>
 
+                <!-- Live log tail -->
+                <div class="panel-block">
+                    <div class="panel-header">Experiment Log (last 20 lines)</div>
+                    <pre id="log-tail"><span class="log-empty-msg">No log yet.</span></pre>
+                </div>
+
             </div>
         </main>
     </div>
@@ -517,6 +544,7 @@
         const elIntervention = document.getElementById('intervention-banner');
         const elIntMsg       = document.getElementById('intervention-message');
         const elContBtn      = document.getElementById('continue-btn');
+        const elLogTail      = document.getElementById('log-tail');
 
         let state = { running: false, pid: null, started_at: null, intervention: null };
         let elapsedTimer = null;
@@ -610,6 +638,20 @@
             }
         }
 
+        async function pollLogs() {
+            try {
+                const r = await fetch('/control/logs?n=20');
+                if (!r.ok) return;
+                const d = await r.json();
+                if (d.lines.length === 0) {
+                    elLogTail.innerHTML = '<span class="log-empty-msg">No log yet.</span>';
+                } else {
+                    elLogTail.textContent = d.lines.join('\n');
+                    elLogTail.scrollTop = elLogTail.scrollHeight;
+                }
+            } catch (e) { /* ignore */ }
+        }
+
         // ── load program list ────────────────────────────────────────────────
 
         async function loadPrograms() {
@@ -687,8 +729,10 @@
         // ── init ─────────────────────────────────────────────────────────────
 
         pollStatus();
+        pollLogs();
         loadPrograms();
         setInterval(pollStatus, 3000);
+        setInterval(pollLogs, 2000);
     })();
     </script>
 </body>

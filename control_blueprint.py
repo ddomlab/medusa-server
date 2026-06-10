@@ -103,15 +103,15 @@ def create_blueprint(config_path: str = "config.yml"):
         cmd = [python_exe, str(experiment_runner), str(yaml_path), "--yes"]
 
         try:
-            stderr_fh = open(stderr_log, "w")
+            log_fh = open(stderr_log, "w")
             proc = subprocess.Popen(
                 cmd,
                 stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=stderr_fh,
+                stdout=log_fh,
+                stderr=log_fh,
                 start_new_session=True,  # detach from terminal; survives server restart
             )
-            stderr_fh.close()  # parent's fd copy can close; child keeps its own
+            log_fh.close()  # parent's fd copy can close; child keeps its own
 
             now = datetime.now(timezone.utc).isoformat()
             pid_file.write_text(str(proc.pid))
@@ -190,5 +190,14 @@ def create_blueprint(config_path: str = "config.yml"):
             except (FileNotFoundError, json.JSONDecodeError):
                 pass
         return jsonify({"running": running, "pid": pid if running else None, "started_at": started_at, "intervention": intervention})
+
+    @bp.route("/logs", methods=["GET"])
+    def experiment_logs():
+        n = min(int(request.args.get("n", 20)), 200)
+        try:
+            lines = stderr_log.read_text(errors="replace").splitlines()
+            return jsonify({"lines": lines[-n:], "total": len(lines)})
+        except FileNotFoundError:
+            return jsonify({"lines": [], "total": 0})
 
     return bp
