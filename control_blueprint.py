@@ -7,6 +7,7 @@ Endpoints:
   GET  /control/status                               — check if running
 """
 
+import json
 import os
 import signal
 import subprocess
@@ -45,6 +46,8 @@ def create_blueprint(config_path: str = "config.yml"):
     pid_file = Path(ctrl.get("pid_file", "/tmp/medusa_experiment.pid"))
     start_file = pid_file.with_suffix(".start")
     stderr_log = Path(ctrl.get("stderr_log", "/tmp/medusa_experiment.err"))
+    intervention_request = Path("/tmp/medusa_intervention.json")
+    intervention_ack = Path("/tmp/medusa_intervention.ack")
 
     # ------------------------------------------------------------------ helpers
 
@@ -159,6 +162,13 @@ def create_blueprint(config_path: str = "config.yml"):
         logger.info(f"Stopped experiment pid={pid}")
         return jsonify({"status": "stopped", "pid": pid})
 
+    @bp.route("/continue", methods=["POST"])
+    def continue_experiment():
+        if not intervention_request.exists():
+            return jsonify({"error": "no intervention pending"}), 409
+        intervention_ack.touch()
+        return jsonify({"status": "continued"})
+
     @bp.route("/status", methods=["GET"])
     def experiment_status():
         pid = _read_pid()
@@ -172,6 +182,12 @@ def create_blueprint(config_path: str = "config.yml"):
                 started_at = start_file.read_text().strip()
             except FileNotFoundError:
                 pass
-        return jsonify({"running": running, "pid": pid if running else None, "started_at": started_at})
+        intervention = None
+        if running:
+            try:
+                intervention = json.loads(intervention_request.read_text())
+            except (FileNotFoundError, json.JSONDecodeError):
+                pass
+        return jsonify({"running": running, "pid": pid if running else None, "started_at": started_at, "intervention": intervention})
 
     return bp
