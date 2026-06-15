@@ -262,6 +262,42 @@
             align-items: stretch;
         }
 
+        .eln-input {
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 700;
+            padding: 0.75rem 0.875rem;
+            border: 2px solid #333;
+            background: #f8f8f8;
+            width: 9rem;
+            flex-shrink: 0;
+        }
+
+        .eln-input:disabled {
+            color: #888;
+            cursor: not-allowed;
+        }
+
+        .eln-input::placeholder {
+            font-weight: 400;
+            color: #aaa;
+        }
+
+        .eln-label {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            flex-shrink: 0;
+        }
+
+        .eln-label-text {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #666;
+        }
+
         .program-select {
             flex: 1;
             font-family: 'Roboto Mono', monospace;
@@ -515,6 +551,10 @@
                             <select class="program-select" id="program-select">
                                 <option value="">Loading programs…</option>
                             </select>
+                            <div class="eln-label">
+                                <span class="eln-label-text">ELN Experiment ID</span>
+                                <input type="number" class="eln-input" id="eln-input" placeholder="optional" min="1" step="1">
+                            </div>
                             <button class="action-btn btn-start" id="action-btn" disabled>▶ START</button>
                         </div>
                         <div class="error-msg" id="error-msg"></div>
@@ -538,6 +578,7 @@
         const elPid          = document.getElementById('stat-pid');
         const elElapsed      = document.getElementById('stat-elapsed');
         const elSelect       = document.getElementById('program-select');
+        const elElnInput     = document.getElementById('eln-input');
         const elBtn          = document.getElementById('action-btn');
         const elError        = document.getElementById('error-msg');
         const headerDot      = document.querySelector('.status-indicator');
@@ -597,6 +638,7 @@
                 }
 
                 elSelect.disabled   = true;
+                elElnInput.disabled = true;
                 elBtn.textContent   = '■ STOP';
                 elBtn.className     = 'action-btn btn-stop';
                 elBtn.disabled      = false;
@@ -610,6 +652,7 @@
                 clearInterval(elapsedTimer);
 
                 elSelect.disabled   = false;
+                elElnInput.disabled = false;
                 elBtn.textContent   = '▶ START';
                 elBtn.className     = 'action-btn btn-start';
                 elBtn.disabled      = (elSelect.value === '');
@@ -621,6 +664,7 @@
             elLabel.textContent = msg;
             headerDot.style.background = '#f0a500';
             elSelect.disabled  = true;
+            elElnInput.disabled = true;
             elBtn.className    = 'action-btn btn-busy';
             elBtn.disabled     = true;
             clearInterval(elapsedTimer);
@@ -696,10 +740,13 @@
                 if (!yaml_file) return;
                 setBusy('STARTING…');
                 try {
+                    const elnRaw = elElnInput.value.trim();
+                    const body = { yaml_file };
+                    if (elnRaw !== '') body.eln_id = parseInt(elnRaw, 10);
                     const r = await fetch('/control/start', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ yaml_file })
+                        body: JSON.stringify(body)
                     });
                     const d = await r.json();
                     if (!r.ok) { showError(d.error ?? 'Start failed'); await pollStatus(); return; }

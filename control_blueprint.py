@@ -91,6 +91,11 @@ def create_blueprint(config_path: str = "config.yml"):
         if not yaml_file:
             return jsonify({"error": "yaml_file is required"}), 400
 
+        eln_id = data.get("eln_id")
+        if eln_id is not None:
+            if not isinstance(eln_id, int) or eln_id < 1:
+                return jsonify({"error": "eln_id must be a positive integer"}), 400
+
         pid = _read_pid()
         if _is_running(pid):
             return jsonify({"error": "experiment already running", "pid": pid}), 409
@@ -101,6 +106,8 @@ def create_blueprint(config_path: str = "config.yml"):
 
         python_exe = _python_exe()
         cmd = [python_exe, str(experiment_runner), str(yaml_path), "--yes"]
+        if eln_id is not None:
+            cmd.append(f"--eln={eln_id}")
 
         try:
             log_fh = open(stderr_log, "w")
