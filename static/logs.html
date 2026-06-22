@@ -108,12 +108,35 @@
             cursor: pointer;
             box-shadow: 3px 3px 0 #888;
             transition: all 0.2s ease;
-            margin-left: auto;
         }
 
         .refresh-button:hover {
             background: #333;
             box-shadow: 4px 4px 0 #666;
+        }
+
+        .action-button {
+            background: #fff;
+            color: #111;
+            border: 2px solid #000;
+            padding: 0.5rem 1rem;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 3px 3px 0 #888;
+            transition: all 0.2s ease;
+        }
+
+        .action-button:hover {
+            box-shadow: 4px 4px 0 #666;
+            transform: translate(-1px, -1px);
+        }
+
+        .action-group {
+            display: flex;
+            gap: 0.5rem;
+            margin-left: auto;
         }
 
         /* Log viewer */
@@ -249,7 +272,11 @@
                 <option value="">Loading...</option>
             </select>
         </div>
-        <button class="refresh-button" onclick="refreshLogs()">🔄 REFRESH</button>
+        <div class="action-group">
+            <button class="action-button" id="copy-button" onclick="copyLog()">📋 COPY</button>
+            <button class="action-button" id="save-button" onclick="saveLog()">💾 SAVE</button>
+            <button class="refresh-button" onclick="refreshLogs()">🔄 REFRESH</button>
+        </div>
     </div>
 
     <div class="log-container">
@@ -270,6 +297,8 @@
 
     <script>
         const API_BASE = '';
+        let currentLogText = '';
+        let currentLogFilename = '';
 
         // Load available log files
         async function loadLogFiles() {
@@ -313,11 +342,14 @@
             try {
                 const response = await fetch(`${API_BASE}/api/files/logs/${filename}`);
                 const text = await response.text();
-                
+
+                currentLogText = text;
+                currentLogFilename = filename;
+
                 const logContent = document.getElementById('log-content');
                 const logName = document.getElementById('current-log-name');
                 const lineCount = document.getElementById('log-line-count');
-                
+
                 logName.textContent = filename;
                 
                 if (text.trim()) {
@@ -344,6 +376,39 @@
                 document.getElementById('log-content').innerHTML = 
                     '<div class="log-error">Error loading log: ' + error.message + '</div>';
             }
+        }
+
+        // Copy log text to clipboard
+        async function copyLog() {
+            const button = document.getElementById('copy-button');
+            if (!currentLogText) return;
+
+            try {
+                await navigator.clipboard.writeText(currentLogText);
+                const original = button.textContent;
+                button.textContent = '✅ COPIED';
+                setTimeout(() => { button.textContent = original; }, 1500);
+            } catch (error) {
+                console.error('Error copying log:', error);
+                const original = button.textContent;
+                button.textContent = '❌ FAILED';
+                setTimeout(() => { button.textContent = original; }, 1500);
+            }
+        }
+
+        // Save log text to a file
+        function saveLog() {
+            if (!currentLogText) return;
+
+            const blob = new Blob([currentLogText], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = currentLogFilename || 'log.txt';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
         }
 
         // Jump to top
