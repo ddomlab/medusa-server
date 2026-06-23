@@ -1,0 +1,45 @@
+# RENAME THIS TO config.yml and edit the values
+server:
+  host: 0.0.0.0
+  port: 5000
+  debug: false
+
+managed_directories:
+  example: ./example
+  logs: /home/medusa/MEDUSA/logs
+  programs: /home/medusa/MEDUSA/tasks_yaml
+
+
+control:
+  # Path to a plain-text file containing the python executable to use.
+  # Edit this file over SSH to change interpreters without restarting the server.
+  python_exe_config: ~/MEDUSA/python_exe.txt
+
+  # Absolute path to experimentrunner.py
+  experiment_runner: ~/MEDUSA/experimentrunner.py
+
+  # Directory that holds task YAML files
+  tasks_yaml_dir: ~/MEDUSA/tasks_yaml
+
+  # PID file written on start, removed on exit
+  pid_file: /tmp/medusa_experiment.pid
+
+  # stderr from the experiment process (useful for diagnosing crashes)
+  stderr_log: /tmp/medusa_experiment.err
+
+
+# MEDUSA Graph Editor Configuration
+# Copy this file and modify for your setup
+
+# URL to POST graph configuration to
+# The graph JSON will be sent as a POST request body
+device_url: "http://localhost:5000//graph"
+
+# Display name for the device (shown on the "Send to" button)
+device_name: "MEDUSA"
+
+eln_api_key_path: "/home/medusa/MEDUSA/tasks/config/apikey.yaml"
+
+# Home URL - where the logo links to
+# Set this to your main server's index page
+home_url: "/"
