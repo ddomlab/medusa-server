@@ -269,8 +269,7 @@
             padding: 0.75rem 0.875rem;
             border: 2px solid #333;
             background: #f8f8f8;
-            width: 9rem;
-            flex-shrink: 0;
+            width: 100%;
         }
 
         .eln-input:disabled {
@@ -288,6 +287,52 @@
             flex-direction: column;
             gap: 0.25rem;
             flex-shrink: 0;
+        }
+
+        .eln-combo {
+            position: relative;
+            width: 11rem;
+        }
+
+        .eln-dropdown {
+            display: none;
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            background: #fff;
+            border: 2px solid #333;
+            box-shadow: 3px 3px 0 #888;
+            max-height: 14rem;
+            overflow-y: auto;
+            z-index: 20;
+        }
+
+        .eln-dropdown.visible {
+            display: block;
+        }
+
+        .eln-dropdown-item {
+            padding: 0.5rem 0.75rem;
+            font-size: 0.75rem;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+
+        .eln-dropdown-item:last-child {
+            border-bottom: none;
+        }
+
+        .eln-dropdown-item:hover,
+        .eln-dropdown-item.active {
+            background: #f0f0f0;
+        }
+
+        .eln-dropdown-empty {
+            padding: 0.5rem 0.75rem;
+            font-size: 0.75rem;
+            color: #888;
+            font-style: italic;
         }
 
         .eln-label-text {
@@ -553,7 +598,10 @@
                             </select>
                             <div class="eln-label">
                                 <span class="eln-label-text">ELN Experiment ID</span>
-                                <input type="number" class="eln-input" id="eln-input" placeholder="optional" min="1" step="1">
+                                <div class="eln-combo">
+                                    <input type="text" class="eln-input" id="eln-input" placeholder="optional" autocomplete="off">
+                                    <div class="eln-dropdown" id="eln-dropdown"></div>
+                                </div>
                             </div>
                             <button class="action-btn btn-start" id="action-btn" disabled>▶ START</button>
                         </div>
@@ -579,6 +627,7 @@
         const elElapsed      = document.getElementById('stat-elapsed');
         const elSelect       = document.getElementById('program-select');
         const elElnInput     = document.getElementById('eln-input');
+        const elElnDropdown  = document.getElementById('eln-dropdown');
         const elBtn          = document.getElementById('action-btn');
         const elError        = document.getElementById('error-msg');
         const headerDot      = document.querySelector('.status-indicator');
@@ -716,6 +765,101 @@
             if (!state.running) elBtn.disabled = (elSelect.value === '');
         }
 
+        // ── ELN experiment lookup ───────────────────────────────────────────
+
+        const ELN_EXPERIMENTS_URL = 'https://eln.ddomlab.org/api/v2/experiments/';
+        const ELN_SEARCH_DEBOUNCE_MS = 350;
+
+        let elnDebounceTimer = null;
+        let elnAbortController = null;
+        let elnItems = [];
+
+        function isIntegerString(s) {
+            return /^\d+$/.test(s);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function renderElnDropdown(items) {
+            elnItems = items;
+            elElnDropdown.innerHTML = items.length
+                ? items.map((exp, i) =>
+                    `<div class="eln-dropdown-item" data-index="${i}">${escapeHtml(String(exp.id))} - ${escapeHtml(exp.title ?? '')}</div>`
+                  ).join('')
+                : '<div class="eln-dropdown-empty">No matches</div>';
+            elElnDropdown.classList.add('visible');
+        }
+
+        function hideElnDropdown() {
+            elElnDropdown.classList.remove('visible');
+            elnItems = [];
+        }
+
+        async function fetchElnExperiments(query) {
+            if (elnAbortController) elnAbortController.abort();
+            elnAbortController = new AbortController();
+
+            const url = query
+                ? `${ELN_EXPERIMENTS_URL}?q=${encodeURIComponent(query)}`
+                : ELN_EXPERIMENTS_URL;
+
+            try {
+                const r = await fetch(url, { signal: elnAbortController.signal });
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                const data = await r.json();
+                renderElnDropdown(Array.isArray(data) ? data : (data.results ?? []));
+            } catch (e) {
+                if (e.name !== 'AbortError') {
+                    elElnDropdown.innerHTML = '<div class="eln-dropdown-empty">Failed to load experiments</div>';
+                    elElnDropdown.classList.add('visible');
+                }
+            }
+        }
+
+        function scheduleElnSearch(query) {
+            clearTimeout(elnDebounceTimer);
+            elnDebounceTimer = setTimeout(() => fetchElnExperiments(query), ELN_SEARCH_DEBOUNCE_MS);
+        }
+
+        elElnInput.addEventListener('input', () => {
+            const val = elElnInput.value.trim();
+            clearTimeout(elnDebounceTimer);
+
+            if (isIntegerString(val)) {
+                // Manual ID entry — no lookup needed.
+                hideElnDropdown();
+            } else {
+                scheduleElnSearch(val);
+            }
+        });
+
+        elElnInput.addEventListener('focus', () => {
+            const val = elElnInput.value.trim();
+            if (!isIntegerString(val)) fetchElnExperiments(val);
+        });
+
+        elElnInput.addEventListener('blur', () => {
+            // Delay so a click on a dropdown item registers before it disappears.
+            setTimeout(hideElnDropdown, 150);
+        });
+
+        elElnInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') hideElnDropdown();
+        });
+
+        elElnDropdown.addEventListener('mousedown', (e) => {
+            const item = e.target.closest('.eln-dropdown-item');
+            if (!item) return;
+            e.preventDefault(); // keep focus on the input instead of triggering blur first
+            const exp = elnItems[Number(item.dataset.index)];
+            if (exp) elElnInput.value = exp.id;
+            hideElnDropdown();
+        });
+
         // ── actions ──────────────────────────────────────────────────────────
 
         elSelect.addEventListener('change', () => {
@@ -742,7 +886,7 @@
                 try {
                     const elnRaw = elElnInput.value.trim();
                     const body = { yaml_file };
-                    if (elnRaw !== '') body.eln_id = parseInt(elnRaw, 10);
+                    if (isIntegerString(elnRaw)) body.eln_id = parseInt(elnRaw, 10);
                     const r = await fetch('/control/start', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
