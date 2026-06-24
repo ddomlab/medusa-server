@@ -38,6 +38,9 @@ device_url: "http://localhost:5000//graph"
 # Display name for the device (shown on the "Send to" button)
 device_name: "MEDUSA"
 
+# Path to a YAML file containing the ELN API key, e.g.:
+#   ELN_API_KEY: "your-key-here"
+# Falls back to the ELN_API_KEY environment variable if the file is missing.
 eln_api_key_path: "/home/medusa/MEDUSA/tasks/config/apikey.yaml"
 
 # Home URL - where the logo links to

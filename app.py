@@ -14,6 +14,7 @@ from medusa_graph_editor import create_blueprint as graph_editor_blueprint
 from medusa_yaml_editor import create_blueprint as yaml_editor_blueprint
 from medusa_file_management import create_blueprint as file_management_blueprint
 from control_blueprint import create_blueprint as control_blueprint
+from eln_blueprint import create_blueprint as eln_blueprint
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -59,9 +60,11 @@ class MedusaApp:
         self.app.register_blueprint(yaml_editor_blueprint(config_path=self.config_path), url_prefix='/program')
         self.app.register_blueprint(file_management_blueprint(config_path=self.config_path), url_prefix='/files')
         self.app.register_blueprint(control_blueprint(config_path=self.config_path), url_prefix='/control')
+        self.app.register_blueprint(eln_blueprint(config_path=self.config_path), url_prefix='/eln')
         logger.info("Registered file management blueprint at /files")
         logger.info("Registered graph editor blueprint at /graph")
         logger.info("Registered YAML editor blueprint at /program")
+        logger.info("Registered ELN proxy blueprint at /eln")
     
     def _register_base_routes(self):
         """Register base application routes"""
