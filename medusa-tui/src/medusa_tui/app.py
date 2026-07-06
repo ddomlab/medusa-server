@@ -148,7 +148,7 @@ class Tui:
         self.steps_buf = ""
         self.pending_yaml = ""
         self.has_colors = False
-        self.page = PAGE_STATUS
+        self.page = PAGE_STEPS
         self.scroll = 0
 
     # ------------------------------------------------------------------ util
@@ -234,7 +234,7 @@ class Tui:
             if self.page == PAGE_STEPS:
                 self.draw_steps(row, h, w, comp, log_lines)
             elif self.page == PAGE_CONN:
-                self.draw_connections(row, h, w, conn, log_lines, hardware)
+                self.draw_connections(row, h, w, conn, log_lines, hardware, comp)
             else:
                 self.draw_status_page(row, h, w, log_lines)
             self.draw_footer(h)
@@ -339,7 +339,21 @@ class Tui:
                 attr = 0
             self.put(row + i, 0, text, attr)
 
-    def draw_connections(self, row, h, w, conn, log_lines, hardware):
+    def draw_connections(self, row, h, w, conn, log_lines, hardware, comp):
+        # one-line current-step summary, mirroring the steps page
+        cur = current_step_from_logs(log_lines)
+        if cur:
+            text = f"step {cur[0]}/{cur[1]}"
+            steps = (comp or {}).get("steps") or []
+            if (comp or {}).get("available") and 0 < cur[0] <= len(steps):
+                st = steps[cur[0] - 1]
+                if st.get("action") == "transfer":
+                    text += f": {st.get('source')} > {st.get('destination')}"
+                else:
+                    text += f": {st.get('action')}"
+            self.put(row, 0, text, self.col(C_OK, curses.A_BOLD))
+            row += 1
+
         self.put(row, 0, "connections", self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
         row += 1
         if not conn or not conn.get("available"):
