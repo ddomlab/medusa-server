@@ -48,6 +48,7 @@ def create_blueprint(config_path: str = "config.yml"):
     stderr_log = Path(ctrl.get("stderr_log", "/tmp/medusa_experiment.err"))
     intervention_request = Path("/tmp/medusa_intervention.json")
     intervention_ack = Path("/tmp/medusa_intervention.ack")
+    hardware_state = Path(ctrl.get("hardware_state", "/tmp/medusa_hardware.json"))
 
     # ------------------------------------------------------------------ helpers
 
@@ -197,6 +198,23 @@ def create_blueprint(config_path: str = "config.yml"):
             except (FileNotFoundError, json.JSONDecodeError):
                 pass
         return jsonify({"running": running, "pid": pid if running else None, "started_at": started_at, "intervention": intervention})
+
+    @bp.route("/hardware", methods=["GET"])
+    def hardware():
+        """Live pump/valve state, if the experiment process publishes it.
+
+        Expects a JSON file (path set by control.hardware_state) written by the
+        experiment side, e.g. {"valves": {"V1": 3}, "pumps": {"P1": 2}} or a
+        flat {"device": port} mapping.
+        """
+        try:
+            state = json.loads(hardware_state.read_text())
+            updated_at = datetime.fromtimestamp(
+                hardware_state.stat().st_mtime, tz=timezone.utc
+            ).isoformat()
+            return jsonify({"available": True, "state": state, "updated_at": updated_at})
+        except (FileNotFoundError, json.JSONDecodeError):
+            return jsonify({"available": False, "state": None, "updated_at": None})
 
     @bp.route("/logs", methods=["GET"])
     def experiment_logs():

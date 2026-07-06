@@ -1,0 +1,54 @@
+# medusa-tui
+
+A compact curses terminal UI for the MEDUSA control server. Mirrors the
+`/control` blueprint (start / stop / continue / status / logs) and shows live
+pump/valve port state when available. No dependencies beyond the Python
+standard library; stays usable down to ~40x10 terminals.
+
+## Install
+
+```bash
+pip install ./medusa-tui        # from the repo root
+```
+
+## Run
+
+```bash
+medusa-tui --url http://<server>:5000 --programs-dir programs
+```
+
+Both flags fall back to the `MEDUSA_URL` and `MEDUSA_PROGRAMS_DIR` environment
+variables. `--programs-dir` is the name of the managed directory (see
+`managed_directories` in the server's `config.yml`) containing task YAMLs.
+
+## Keys
+
+| key | action |
+|-----|--------|
+| `s` | start: pick a task YAML, optionally enter an ELN id |
+| `x` | stop the running experiment (asks `y/n`) |
+| `c` | continue past a pending intervention |
+| `q` | quit |
+
+Status, logs, and hardware state refresh automatically every 2 s.
+
+## Pump/valve port display
+
+The `ports:` line shows which port each pump/valve is currently switched to.
+Two sources, in order of preference:
+
+1. **State file** — `GET /control/hardware` serves the JSON file configured as
+   `control.hardware_state` (default `/tmp/medusa_hardware.json`). The
+   experiment side must write it, e.g.:
+
+   ```json
+   {"valves": {"V1": 3, "V2": 7}, "pumps": {"P1": 2}}
+   ```
+
+   A flat `{"device": port}` mapping also works.
+
+2. **Log parsing** — falls back to scanning the experiment log for medusa
+   core's `Set device <name> to port <port>` lines. These are emitted at DEBUG
+   level, so the experiment must run with debug logging for this to populate.
+
+If neither source is available the panel shows `ports: n/a`.

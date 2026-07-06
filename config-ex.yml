@@ -27,6 +27,10 @@ control:
   # stderr from the experiment process (useful for diagnosing crashes)
   stderr_log: /tmp/medusa_experiment.err
 
+  # JSON file the experiment side may write with live pump/valve port state,
+  # served at GET /control/hardware (used by medusa-tui)
+  hardware_state: /tmp/medusa_hardware.json
+
 
 # MEDUSA Graph Editor Configuration
 # Copy this file and modify for your setup
