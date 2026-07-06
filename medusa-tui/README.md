@@ -44,8 +44,8 @@ Everything refreshes automatically every 2 s.
    which is highlighted; earlier steps are dimmed. The current step is parsed
    from the experiment's `Executing <desc>, Step n/m` log lines.
 3. **Connections** — volumetric port map per pump/valve
-   (`GET /control/connections`), derived from the machine graph JSON
-   configured as `control.graph_file` (default `~/MEDUSA/graph.json`):
+   (`GET /control/connections`), derived from the current run's machine graph
+   JSON configured as `control.graph_file` (default `/tmp/current_graph.json`):
 
    ```
    - Pump:

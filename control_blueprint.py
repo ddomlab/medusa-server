@@ -50,7 +50,7 @@ def create_blueprint(config_path: str = "config.yml"):
     intervention_ack = Path("/tmp/medusa_intervention.ack")
     hardware_state = Path(ctrl.get("hardware_state", "/tmp/medusa_hardware.json"))
     compiled_yaml = Path(ctrl.get("compiled_yaml", "/tmp/medusa_compiled.yaml"))
-    graph_file = Path(ctrl.get("graph_file", "~/MEDUSA/graph.json")).expanduser()
+    graph_file = Path(ctrl.get("graph_file", "/tmp/current_graph.json")).expanduser()
 
     # ------------------------------------------------------------------ helpers
 

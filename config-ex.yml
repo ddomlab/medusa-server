@@ -35,9 +35,10 @@ control:
   # served flattened at GET /control/compiled (used by medusa-tui)
   compiled_yaml: /tmp/medusa_compiled.yaml
 
-  # Machine graph JSON (nodes/links from the graph editor); volumetric
-  # port connections are served at GET /control/connections (used by medusa-tui)
-  graph_file: ~/MEDUSA/graph.json
+  # Machine graph JSON (nodes/links), written by the experiment runner for the
+  # current run; volumetric port connections are served at
+  # GET /control/connections (used by medusa-tui)
+  graph_file: /tmp/current_graph.json
 
 
 # MEDUSA Graph Editor Configuration
