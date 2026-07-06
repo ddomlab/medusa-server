@@ -216,12 +216,13 @@ class Tui:
             self.draw_eln(h, w)
         else:
             row = self.draw_header(w, status, err)
+            row = self.draw_ports(row, h, w, log_lines, hardware)
             if self.page == PAGE_STEPS:
                 self.draw_steps(row, h, w, comp, log_lines)
             elif self.page == PAGE_CONN:
                 self.draw_connections(row, h, w, conn)
             else:
-                self.draw_status_page(row, h, w, log_lines, hardware)
+                self.draw_status_page(row, h, w, log_lines)
             self.draw_footer(h)
         self.scr.refresh()
 
@@ -258,8 +259,8 @@ class Tui:
         else:
             self.put(h - 1, 0, "tab:pg s:start x:stop c:cont q:quit", self.col(C_ACCENT, rev))
 
-    def draw_status_page(self, row, h, w, log_lines, hardware):
-        # hardware panel: compact "name:port" tokens wrapped over up to 3 lines
+    def draw_ports(self, row, h, w, log_lines, hardware) -> int:
+        # shared on every page: compact "name:port" tokens wrapped over up to 3 lines
         items, source = _hardware_items(hardware, log_lines)
         if items:
             label = f"ports ({source}): "
@@ -276,7 +277,9 @@ class Tui:
         elif h > 8:
             self.put(row, 0, "ports: n/a", self.col(C_ACCENT, curses.A_DIM))
             row += 1
+        return row
 
+    def draw_status_page(self, row, h, w, log_lines):
         self.put(row, 0, "-" * (w - 1), curses.A_DIM)
         row += 1
 
