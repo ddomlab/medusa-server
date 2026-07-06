@@ -111,21 +111,25 @@ def _elapsed(started_at: str | None) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}"
 
 
-def _hardware_items(hardware: dict | None, log_lines: list[str]) -> tuple[list[str], str]:
-    """Return (compact 'name:port' items, source label)."""
+def _ports_state(hardware: dict | None, log_lines: list[str]) -> tuple[dict[str, str], str]:
+    """Return ({device: current port}, source label), all strings."""
     if hardware and hardware.get("available"):
         state = hardware.get("state") or {}
-        items = []
+        out: dict[str, str] = {}
         # Accept either {"valves": {...}, "pumps": {...}} or a flat mapping.
-        groups = state.items() if any(isinstance(v, dict) for v in state.values()) else [("", state)]
-        for _, group in groups:
+        groups = state.values() if any(isinstance(v, dict) for v in state.values()) else [state]
+        for group in groups:
             if isinstance(group, dict):
-                items += [f"{k}:{v}" for k, v in group.items()]
-        return items, "state file"
+                out.update({str(k): str(v) for k, v in group.items()})
+        return out, "state file"
     ports = ports_from_logs(log_lines)
-    if ports:
-        return [f"{k}:{v}" for k, v in ports.items()], "from logs"
-    return [], ""
+    return ports, "from logs" if ports else ""
+
+
+def _hardware_items(hardware: dict | None, log_lines: list[str]) -> tuple[list[str], str]:
+    """Return (compact 'name:port' items, source label)."""
+    ports, source = _ports_state(hardware, log_lines)
+    return [f"{k}:{v}" for k, v in ports.items()], source
 
 
 class Tui:
@@ -230,7 +234,7 @@ class Tui:
             if self.page == PAGE_STEPS:
                 self.draw_steps(row, h, w, comp, log_lines)
             elif self.page == PAGE_CONN:
-                self.draw_connections(row, h, w, conn)
+                self.draw_connections(row, h, w, conn, log_lines, hardware)
             else:
                 self.draw_status_page(row, h, w, log_lines)
             self.draw_footer(h)
@@ -335,17 +339,22 @@ class Tui:
                 attr = 0
             self.put(row + i, 0, text, attr)
 
-    def draw_connections(self, row, h, w, conn):
+    def draw_connections(self, row, h, w, conn, log_lines, hardware):
         self.put(row, 0, "connections", self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
         row += 1
         if not conn or not conn.get("available"):
             self.put(row, 0, "no graph file on server", curses.A_DIM)
             return
+        current_ports, _ = _ports_state(hardware, log_lines)
         lines: list[tuple[str, int]] = []
         for dev in conn.get("devices", []):
+            active = current_ports.get(str(dev.get("name")))
             lines.append((f"- {dev.get('name')}:", self.col(C_ACCENT, curses.A_BOLD)))
             for p in dev.get("ports", []):
-                lines.append((f"| {p.get('port')}. {p.get('target')}", 0))
+                if active is not None and str(p.get("port")) == active:
+                    lines.append((f"| {p.get('port')}. {p.get('target')} <", self.col(C_OK, curses.A_BOLD | curses.A_REVERSE)))
+                else:
+                    lines.append((f"| {p.get('port')}. {p.get('target')}", 0))
         view = h - 1 - row
         if view <= 0:
             return

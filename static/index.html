@@ -591,6 +591,16 @@
             flex-shrink: 0;
         }
 
+        .conn-port-active {
+            background: #28a745;
+            color: #fff;
+            font-weight: 700;
+        }
+
+        .conn-port-active .conn-port-num {
+            color: #fff;
+        }
+
         /* Responsive */
         @media (max-width: 768px) {
             .container {
@@ -896,8 +906,10 @@
             return map;
         }
 
+        let portsMap = {};   // device name -> current port (as strings)
+
         async function pollHardware() {
-            let items = [];
+            let map = {};
             let source = '';
             try {
                 const r = await fetch('/control/hardware');
@@ -910,16 +922,18 @@
                             ? Object.values(st) : [st];
                         for (const g of groups) {
                             if (g && typeof g === 'object')
-                                for (const [k, v] of Object.entries(g)) items.push(`${k}:${v}`);
+                                for (const [k, v] of Object.entries(g)) map[k] = String(v);
                         }
                         source = 'state file';
                     }
                 }
             } catch (e) { /* fall through to log parsing */ }
-            if (items.length === 0) {
-                items = Object.entries(portsFromLogs(lastLogLines)).map(([k, v]) => `${k}:${v}`);
+            if (Object.keys(map).length === 0) {
+                map = portsFromLogs(lastLogLines);
                 source = 'from logs';
             }
+            portsMap = map;
+            const items = Object.entries(map).map(([k, v]) => `${k}:${v}`);
             if (items.length) {
                 elPorts.textContent = `ports (${source}): ${items.join('  ')}`;
                 elPorts.classList.remove('na');
@@ -927,19 +941,13 @@
                 elPorts.textContent = 'ports: n/a';
                 elPorts.classList.add('na');
             }
+            renderConnections();   // active-port highlight follows the live state
         }
 
         // ── compiled steps ───────────────────────────────────────────────────
 
         const STEP_RE = /(?:Executing|Skipping) .*?Step (\d+)\/(\d+)/;
         let stepsRenderKey = '';
-        let stepsUserScrollTs = 0;
-        let stepsProgrammaticScroll = false;
-
-        elStepsList.addEventListener('scroll', () => {
-            if (stepsProgrammaticScroll) { stepsProgrammaticScroll = false; return; }
-            stepsUserScrollTs = Date.now();
-        });
 
         function updateCurrentStep() {
             for (let i = lastLogLines.length - 1; i >= 0; i--) {
@@ -983,34 +991,42 @@
                     : escapeHtml(s.action ?? '?');
                 return `<div class="${cls}"><span class="step-num">${n}</span><span>${body}</span></div>`;
             }).join('');
-
-            // keep the current step centered unless the user scrolled recently
-            const cur = elStepsList.querySelector('.step-current');
-            if (cur && Date.now() - stepsUserScrollTs > 10000) {
-                stepsProgrammaticScroll = true;
-                elStepsList.scrollTop = cur.offsetTop - elStepsList.clientHeight / 2;
-            }
         }
 
         // ── connections (machine layout) ─────────────────────────────────────
+
+        let connData = null;
+        let connRenderKey = '';
 
         async function pollConnections() {
             try {
                 const r = await fetch('/control/connections');
                 if (!r.ok) return;
-                const d = await r.json();
-                if (!d.available || !(d.devices ?? []).length) {
-                    elConnList.innerHTML = '<div class="placeholder-text">No graph for current run.</div>';
-                    return;
-                }
-                elConnList.innerHTML = d.devices.map(dev =>
-                    `<div class="conn-device">${escapeHtml(dev.name ?? '?')}</div>` +
-                    (dev.ports ?? []).map(p =>
-                        `<div class="conn-port"><span class="conn-port-num">${escapeHtml(String(p.port))}.</span>` +
-                        `${escapeHtml(p.target ?? '—')}</div>`
-                    ).join('')
-                ).join('');
+                connData = await r.json();
+                renderConnections();
             } catch (e) { /* ignore */ }
+        }
+
+        function renderConnections() {
+            if (!connData || !connData.available || !(connData.devices ?? []).length) {
+                elConnList.innerHTML = '<div class="placeholder-text">No graph for current run.</div>';
+                connRenderKey = '';
+                return;
+            }
+            const key = JSON.stringify([connData.devices, portsMap]);
+            if (key === connRenderKey) return;   // avoid flicker when nothing changed
+            connRenderKey = key;
+
+            elConnList.innerHTML = connData.devices.map(dev => {
+                const active = portsMap[dev.name];
+                return `<div class="conn-device">${escapeHtml(dev.name ?? '?')}</div>` +
+                    (dev.ports ?? []).map(p => {
+                        const isActive = active !== undefined && String(p.port) === String(active);
+                        const cls = isActive ? 'conn-port conn-port-active' : 'conn-port';
+                        return `<div class="${cls}"><span class="conn-port-num">${escapeHtml(String(p.port))}.</span>` +
+                            `${escapeHtml(p.target ?? '—')}</div>`;
+                    }).join('');
+            }).join('');
         }
 
         // ── load program list ────────────────────────────────────────────────
