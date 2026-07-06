@@ -25,12 +25,33 @@ variables. `--programs-dir` is the name of the managed directory (see
 
 | key | action |
 |-----|--------|
+| `tab` | cycle pages: status/logs → steps → connections |
+| `j`/`k` or arrows | scroll the steps/connections pages |
 | `s` | start: pick a task YAML, optionally enter an ELN id |
 | `x` | stop the running experiment (asks `y/n`) |
 | `c` | continue past a pending intervention |
 | `q` | quit |
 
-Status, logs, and hardware state refresh automatically every 2 s.
+Everything refreshes automatically every 2 s.
+
+## Pages
+
+1. **Status** — ports line, log tail (the original view).
+2. **Steps** — the compiled experiment (`GET /control/compiled`, serving the
+   file configured as `control.compiled_yaml`, default
+   `/tmp/medusa_compiled.yaml`). Shows step number, volume, and
+   `source > destination` for each transfer, centered on the current step,
+   which is highlighted; earlier steps are dimmed. The current step is parsed
+   from the experiment's `Executing <desc>, Step n/m` log lines.
+3. **Connections** — volumetric port map per pump/valve
+   (`GET /control/connections`), derived from the machine graph JSON
+   configured as `control.graph_file` (default `~/MEDUSA/graph.json`):
+
+   ```
+   - Pump:
+   | 1. Gas Reservoir Vessel
+   | 2. Waste Vessel
+   ```
 
 ## Pump/valve port display
 

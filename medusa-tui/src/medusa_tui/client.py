@@ -7,6 +7,7 @@ import urllib.parse
 import urllib.request
 
 _PORT_LOG_RE = re.compile(r"Set device (\S+) to port (\S+)")
+_STEP_LOG_RE = re.compile(r"Executing .*?Step (\d+)/(\d+)")
 
 
 class ClientError(Exception):
@@ -67,6 +68,12 @@ class MedusaClient:
     def hardware(self) -> dict:
         return self._request("GET", "/control/hardware")
 
+    def connections(self) -> dict:
+        return self._request("GET", "/control/connections")
+
+    def compiled(self) -> dict:
+        return self._request("GET", "/control/compiled")
+
     # ----------------------------------------------------------------- files
 
     def list_programs(self, directory: str) -> list[str]:
@@ -87,3 +94,12 @@ def ports_from_logs(lines: list[str]) -> dict[str, str]:
         if m:
             state[m.group(1)] = m.group(2)
     return state
+
+
+def current_step_from_logs(lines: list[str]) -> tuple[int, int] | None:
+    """Latest (step, total) from 'Executing <desc>, Step n/m' log lines."""
+    for line in reversed(lines):
+        m = _STEP_LOG_RE.search(line)
+        if m:
+            return int(m.group(1)), int(m.group(2))
+    return None

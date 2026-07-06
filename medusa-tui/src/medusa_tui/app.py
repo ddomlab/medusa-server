@@ -11,13 +11,17 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from .client import ClientError, MedusaClient, ports_from_logs
+from .client import ClientError, MedusaClient, current_step_from_logs, ports_from_logs
 
 POLL_INTERVAL = 2.0
 MSG_TTL = 5.0
 
 # UI modes
 MAIN, PICK, ELN, CONFIRM_STOP = range(4)
+
+# pages shown while in MAIN mode
+PAGE_STATUS, PAGE_STEPS, PAGE_CONN = range(3)
+N_PAGES = 3
 
 # color pair ids
 C_OK, C_WARN, C_ERR, C_ACCENT = 1, 2, 3, 4
@@ -50,19 +54,28 @@ class Poller(threading.Thread):
         self.status: dict | None = None
         self.log_lines: list[str] = []
         self.hardware: dict | None = None
+        self.connections: dict | None = None
+        self.compiled: dict | None = None
         self.error: str | None = None
 
     def run(self):
         while not self.stop_event.is_set():
-            status = logs = hw = None
+            status = logs = hw = conn = comp = None
             err = None
+
+            def optional(call):
+                # endpoints absent on older servers
+                try:
+                    return call()
+                except ClientError:
+                    return None
+
             try:
                 status = self.client.status()
                 logs = self.client.logs(200)
-                try:
-                    hw = self.client.hardware()
-                except ClientError:
-                    hw = None  # endpoint absent on older servers
+                hw = optional(self.client.hardware)
+                conn = optional(self.client.connections)
+                comp = optional(self.client.compiled)
             except ClientError as e:
                 err = str(e)
             with self.lock:
@@ -72,11 +85,14 @@ class Poller(threading.Thread):
                 if logs is not None:
                     self.log_lines = logs.get("lines", [])
                 self.hardware = hw
+                self.connections = conn
+                self.compiled = comp
             self.stop_event.wait(POLL_INTERVAL)
 
     def snapshot(self):
         with self.lock:
-            return self.status, list(self.log_lines), self.hardware, self.error
+            return (self.status, list(self.log_lines), self.hardware,
+                    self.connections, self.compiled, self.error)
 
 
 def _elapsed(started_at: str | None) -> str:
@@ -126,6 +142,8 @@ class Tui:
         self.eln_buf = ""
         self.pending_yaml = ""
         self.has_colors = False
+        self.page = PAGE_STATUS
+        self.scroll = 0
 
     # ------------------------------------------------------------------ util
 
@@ -190,21 +208,26 @@ class Tui:
     def draw(self):
         self.scr.erase()
         h, w = self.scr.getmaxyx()
-        status, log_lines, hardware, err = self.poller.snapshot()
+        status, log_lines, hardware, conn, comp, err = self.poller.snapshot()
 
         if self.mode == PICK:
             self.draw_picker(h, w)
         elif self.mode == ELN:
             self.draw_eln(h, w)
         else:
-            self.draw_main(h, w, status, log_lines, hardware, err)
+            row = self.draw_header(w, status, err)
+            if self.page == PAGE_STEPS:
+                self.draw_steps(row, h, w, comp, log_lines)
+            elif self.page == PAGE_CONN:
+                self.draw_connections(row, h, w, conn)
+            else:
+                self.draw_status_page(row, h, w, log_lines, hardware)
+            self.draw_footer(h)
         self.scr.refresh()
 
-    def draw_main(self, h, w, status, log_lines, hardware, err):
+    def draw_header(self, w, status, err) -> int:
         bold = curses.A_BOLD
         rev = curses.A_REVERSE
-
-        # header
         if err:
             self.put(0, 0, f"MEDUSA  OFFLINE  {err}", self.col(C_ERR, bold | rev))
         elif status is None:
@@ -221,7 +244,21 @@ class Tui:
             note = intervention.get("message") if isinstance(intervention, dict) else str(intervention)
             self.put(row, 0, f"! PAUSED: {note or 'intervention'} (c=continue)", self.col(C_WARN, bold | rev))
             row += 1
+        return row
 
+    def draw_footer(self, h):
+        bold = curses.A_BOLD
+        rev = curses.A_REVERSE
+        # transient message wins over the key hints
+        if self.mode == CONFIRM_STOP:
+            self.put(h - 1, 0, "stop experiment? y/n", self.col(C_ERR, bold | rev))
+        elif self.msg and time.time() < self.msg_until:
+            attr = self.col(C_ERR if "fail" in self.msg else C_OK, rev)
+            self.put(h - 1, 0, self.msg, attr)
+        else:
+            self.put(h - 1, 0, "tab:pg s:start x:stop c:cont q:quit", self.col(C_ACCENT, rev))
+
+    def draw_status_page(self, row, h, w, log_lines, hardware):
         # hardware panel: compact "name:port" tokens wrapped over up to 3 lines
         items, source = _hardware_items(hardware, log_lines)
         if items:
@@ -248,14 +285,60 @@ class Tui:
         for i, line in enumerate(log_lines[-log_rows:]):
             self.put(row + i, 0, line)
 
-        # footer: transient message wins over the key hints
-        if self.mode == CONFIRM_STOP:
-            self.put(h - 1, 0, "stop experiment? y/n", self.col(C_ERR, bold | rev))
-        elif self.msg and time.time() < self.msg_until:
-            attr = self.col(C_ERR if "fail" in self.msg else C_OK, rev)
-            self.put(h - 1, 0, self.msg, attr)
-        else:
-            self.put(h - 1, 0, "s:start x:stop c:cont q:quit", self.col(C_ACCENT, rev))
+    def draw_steps(self, row, h, w, comp, log_lines):
+        if not comp or not comp.get("available"):
+            self.put(row, 0, "steps: no compiled yaml", curses.A_DIM)
+            return
+        steps = comp.get("steps", [])
+        cur = current_step_from_logs(log_lines)
+        cur_idx = cur[0] - 1 if cur else -1
+        pos = str(cur[0]) if cur else "-"
+        title = f"steps: {comp.get('name') or '?'}  {pos}/{comp.get('total_steps')}"
+        self.put(row, 0, title, self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
+        row += 1
+
+        view = h - 1 - row
+        if view <= 0 or not steps:
+            return
+        # window centered on the current step, shifted by manual scroll
+        center = cur_idx if cur_idx >= 0 else 0
+        desired = center - view // 2 + self.scroll
+        start = max(0, min(desired, len(steps) - view))
+        self.scroll += start - desired  # keep offset in range so j/k never drifts
+
+        for i, st in enumerate(steps[start:start + view]):
+            idx = start + i
+            if st.get("action") == "transfer":
+                vol = st.get("volume_mL")
+                vol_s = f"{vol:g}mL" if isinstance(vol, (int, float)) else "?"
+                text = f"{idx + 1:>3} {vol_s:>6} {st.get('source')} > {st.get('destination')}"
+            else:
+                text = f"{idx + 1:>3}        {st.get('action')}"
+            if idx == cur_idx:
+                attr = self.col(C_OK, curses.A_BOLD | curses.A_REVERSE)
+            elif idx < cur_idx:
+                attr = curses.A_DIM
+            else:
+                attr = 0
+            self.put(row + i, 0, text, attr)
+
+    def draw_connections(self, row, h, w, conn):
+        self.put(row, 0, "connections", self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
+        row += 1
+        if not conn or not conn.get("available"):
+            self.put(row, 0, "no graph file on server", curses.A_DIM)
+            return
+        lines: list[tuple[str, int]] = []
+        for dev in conn.get("devices", []):
+            lines.append((f"- {dev.get('name')}:", self.col(C_ACCENT, curses.A_BOLD)))
+            for p in dev.get("ports", []):
+                lines.append((f"| {p.get('port')}. {p.get('target')}", 0))
+        view = h - 1 - row
+        if view <= 0:
+            return
+        self.scroll = max(0, min(self.scroll, len(lines) - view))
+        for i, (text, attr) in enumerate(lines[self.scroll:self.scroll + view]):
+            self.put(row + i, 0, text, attr)
 
     def draw_picker(self, h, w):
         self.put(0, 0, "start: pick yaml (enter=ok esc=back)", self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
@@ -288,6 +371,13 @@ class Tui:
                 self.mode = CONFIRM_STOP
             elif ch == ord("c"):
                 self.do_continue()
+            elif ch == 9:  # tab: cycle pages
+                self.page = (self.page + 1) % N_PAGES
+                self.scroll = 0
+            elif ch in (curses.KEY_DOWN, ord("j")) and self.page != PAGE_STATUS:
+                self.scroll += 1
+            elif ch in (curses.KEY_UP, ord("k")) and self.page != PAGE_STATUS:
+                self.scroll -= 1
         elif self.mode == CONFIRM_STOP:
             if ch in (ord("y"), ord("Y")):
                 self.do_stop()

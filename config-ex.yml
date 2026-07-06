@@ -31,6 +31,14 @@ control:
   # served at GET /control/hardware (used by medusa-tui)
   hardware_state: /tmp/medusa_hardware.json
 
+  # Compiled step-by-step experiment YAML written by the experiment runner,
+  # served flattened at GET /control/compiled (used by medusa-tui)
+  compiled_yaml: /tmp/medusa_compiled.yaml
+
+  # Machine graph JSON (nodes/links from the graph editor); volumetric
+  # port connections are served at GET /control/connections (used by medusa-tui)
+  graph_file: ~/MEDUSA/graph.json
+
 
 # MEDUSA Graph Editor Configuration
 # Copy this file and modify for your setup

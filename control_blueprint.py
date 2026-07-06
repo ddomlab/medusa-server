@@ -49,6 +49,8 @@ def create_blueprint(config_path: str = "config.yml"):
     intervention_request = Path("/tmp/medusa_intervention.json")
     intervention_ack = Path("/tmp/medusa_intervention.ack")
     hardware_state = Path(ctrl.get("hardware_state", "/tmp/medusa_hardware.json"))
+    compiled_yaml = Path(ctrl.get("compiled_yaml", "/tmp/medusa_compiled.yaml"))
+    graph_file = Path(ctrl.get("graph_file", "~/MEDUSA/graph.json")).expanduser()
 
     # ------------------------------------------------------------------ helpers
 
@@ -215,6 +217,57 @@ def create_blueprint(config_path: str = "config.yml"):
             return jsonify({"available": True, "state": state, "updated_at": updated_at})
         except (FileNotFoundError, json.JSONDecodeError):
             return jsonify({"available": False, "state": None, "updated_at": None})
+
+    @bp.route("/connections", methods=["GET"])
+    def connections():
+        """Volumetric port map per pump/valve, derived from the machine graph.
+
+        Any node that is the source of volumetric links carrying a source_port
+        is a ported device (pump or valve); each port maps to the linked vessel.
+        """
+        try:
+            graph = json.loads(graph_file.read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            return jsonify({"available": False, "devices": []})
+        devices: dict[str, dict] = {}
+        for link in graph.get("links", []):
+            if link.get("type") == "volumetric" and link.get("source_port") is not None:
+                devices.setdefault(link.get("source"), {})[link["source_port"]] = link.get("target")
+        out = [
+            {
+                "name": name,
+                "ports": [{"port": p, "target": t} for p, t in sorted(ports.items(), key=lambda kv: str(kv[0]))],
+            }
+            for name, ports in sorted(devices.items())
+        ]
+        return jsonify({"available": True, "devices": out})
+
+    @bp.route("/compiled", methods=["GET"])
+    def compiled():
+        """Flattened step list from the compiled experiment YAML."""
+        try:
+            data = yaml.safe_load(compiled_yaml.read_text())
+        except (FileNotFoundError, yaml.YAMLError):
+            return jsonify({"available": False, "name": None, "total_steps": 0, "steps": []})
+        if not isinstance(data, dict):
+            return jsonify({"available": False, "name": None, "total_steps": 0, "steps": []})
+        steps = []
+        for stage in data.get("stages") or []:
+            for act in stage.get("actions") or []:
+                steps.append({
+                    "stage": stage.get("stage"),
+                    "action": act.get("action"),
+                    "source": act.get("source"),
+                    "destination": act.get("destination"),
+                    "volume_mL": act.get("volume_mL"),
+                })
+        meta = data.get("metadata") or {}
+        return jsonify({
+            "available": True,
+            "name": meta.get("name"),
+            "total_steps": meta.get("total_steps", len(steps)),
+            "steps": steps,
+        })
 
     @bp.route("/logs", methods=["GET"])
     def experiment_logs():
