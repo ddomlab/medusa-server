@@ -109,8 +109,8 @@ def create_blueprint(config_path: str = "config.yml"):
             if not isinstance(steps, list) or not steps:
                 return jsonify({"error": "steps must be a non-empty list of ranges"}), 400
             for s in steps:
-                if not isinstance(s, str) or not re.fullmatch(r"\d+(:\d+)?", s):
-                    return jsonify({"error": f"invalid step range: {s!r} (use N or N:M)"}), 400
+                if not isinstance(s, str) or not re.fullmatch(r"\d+(:\d*)?|:\d+", s):
+                    return jsonify({"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M)"}), 400
 
         pid = _read_pid()
         if _is_running(pid):

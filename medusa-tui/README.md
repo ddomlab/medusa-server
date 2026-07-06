@@ -44,7 +44,8 @@ Everything refreshes automatically every 2 s.
    which is highlighted; earlier steps are dimmed. The current step is parsed
    from the experiment's `Executing/Skipping <desc>, Step n/m` log lines.
 
-The start flow's step filter (`1:5 30:36`, `3`, or blank for all) is forwarded
+The start flow's step filter (`1:5 30:36`, `3`, open-ended `6:` / `:6`, or
+blank for all) is forwarded
 to the runner's `--steps` flag; the numbers match the `Step X/Y` numbers shown
 on the steps page and in the log, so you can re-run exactly the steps where a
 previous run failed.

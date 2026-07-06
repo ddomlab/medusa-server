@@ -8,7 +8,8 @@ import urllib.request
 
 _PORT_LOG_RE = re.compile(r"Set device (\S+) to port (\S+)")
 _STEP_LOG_RE = re.compile(r"(?:Executing|Skipping) .*?Step (\d+)/(\d+)")
-_STEP_RANGE_RE = re.compile(r"\d+(:\d+)?")
+# N, N:M, N: (to end), :M (from start)
+_STEP_RANGE_RE = re.compile(r"\d+(:\d*)?|:\d+")
 
 
 class ClientError(Exception):

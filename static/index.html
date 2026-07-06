@@ -1154,8 +1154,8 @@
                 let stepsList = null;
                 if (stepsRaw) {
                     stepsList = stepsRaw.split(/\s+/);
-                    if (!stepsList.every(t => /^\d+(:\d+)?$/.test(t))) {
-                        showError('Invalid step range — use N or N:M, e.g. 1:5 30:36');
+                    if (!stepsList.every(t => /^(\d+(:\d*)?|:\d+)$/.test(t))) {
+                        showError('Invalid step range — use N, N:M, N: (to end), or :M (from start)');
                         return;
                     }
                 }
