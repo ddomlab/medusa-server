@@ -9,6 +9,7 @@ Endpoints:
 
 import json
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -99,6 +100,18 @@ def create_blueprint(config_path: str = "config.yml"):
             if not isinstance(eln_id, int) or eln_id < 1:
                 return jsonify({"error": "eln_id must be a positive integer"}), 400
 
+        # optional step filter, forwarded to the runner's --steps flag;
+        # each entry is "N" or "N:M", matching the Step X/Y numbers in the log
+        steps = data.get("steps")
+        if steps is not None:
+            if isinstance(steps, str):
+                steps = steps.split()
+            if not isinstance(steps, list) or not steps:
+                return jsonify({"error": "steps must be a non-empty list of ranges"}), 400
+            for s in steps:
+                if not isinstance(s, str) or not re.fullmatch(r"\d+(:\d+)?", s):
+                    return jsonify({"error": f"invalid step range: {s!r} (use N or N:M)"}), 400
+
         pid = _read_pid()
         if _is_running(pid):
             return jsonify({"error": "experiment already running", "pid": pid}), 409
@@ -111,6 +124,8 @@ def create_blueprint(config_path: str = "config.yml"):
         cmd = [python_exe, str(experiment_runner), str(yaml_path), "--yes"]
         if eln_id is not None:
             cmd.append(f"--eln={eln_id}")
+        if steps is not None:
+            cmd += ["--steps", *steps]
 
         try:
             log_fh = open(stderr_log, "w")

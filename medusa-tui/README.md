@@ -27,7 +27,7 @@ variables. `--programs-dir` is the name of the managed directory (see
 |-----|--------|
 | `tab` | cycle pages: status/logs → steps → connections |
 | `j`/`k` or arrows | scroll the steps/connections pages |
-| `s` | start: pick a task YAML, optionally enter an ELN id |
+| `s` | start: pick a task YAML, optionally enter an ELN id and a step filter |
 | `x` | stop the running experiment (asks `y/n`) |
 | `c` | continue past a pending intervention |
 | `q` | quit |
@@ -42,7 +42,12 @@ Everything refreshes automatically every 2 s.
    `/tmp/medusa_compiled.yaml`). Shows step number, volume, and
    `source > destination` for each transfer, centered on the current step,
    which is highlighted; earlier steps are dimmed. The current step is parsed
-   from the experiment's `Executing <desc>, Step n/m` log lines.
+   from the experiment's `Executing/Skipping <desc>, Step n/m` log lines.
+
+The start flow's step filter (`1:5 30:36`, `3`, or blank for all) is forwarded
+to the runner's `--steps` flag; the numbers match the `Step X/Y` numbers shown
+on the steps page and in the log, so you can re-run exactly the steps where a
+previous run failed.
 3. **Connections** — volumetric port map per pump/valve
    (`GET /control/connections`), derived from the current run's machine graph
    JSON configured as `control.graph_file` (default `/tmp/current_graph.json`):

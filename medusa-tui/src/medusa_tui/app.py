@@ -11,13 +11,14 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from .client import ClientError, MedusaClient, current_step_from_logs, ports_from_logs
+from .client import (ClientError, MedusaClient, current_step_from_logs,
+                     parse_step_ranges, ports_from_logs)
 
 POLL_INTERVAL = 2.0
 MSG_TTL = 5.0
 
 # UI modes
-MAIN, PICK, ELN, CONFIRM_STOP = range(4)
+MAIN, PICK, ELN, CONFIRM_STOP, STEPS_IN = range(5)
 
 # pages shown while in MAIN mode
 PAGE_STATUS, PAGE_STEPS, PAGE_CONN = range(3)
@@ -140,6 +141,7 @@ class Tui:
         self.sel = 0
         self.pick_top = 0
         self.eln_buf = ""
+        self.steps_buf = ""
         self.pending_yaml = ""
         self.has_colors = False
         self.page = PAGE_STATUS
@@ -181,8 +183,14 @@ class Tui:
 
     def do_start(self):
         eln = int(self.eln_buf) if self.eln_buf else None
+        steps = None
+        if self.steps_buf.strip():
+            steps = parse_step_ranges(self.steps_buf)
+            if steps is None:
+                self.say("bad step range (use N or N:M)")
+                return
         try:
-            r = self.client.start(self.pending_yaml, eln)
+            r = self.client.start(self.pending_yaml, eln, steps)
             self.say(f"started pid {r.get('pid')}")
         except ClientError as e:
             self.say(f"start failed: {e}")
@@ -214,6 +222,8 @@ class Tui:
             self.draw_picker(h, w)
         elif self.mode == ELN:
             self.draw_eln(h, w)
+        elif self.mode == STEPS_IN:
+            self.draw_steps_input(h, w)
         else:
             row = self.draw_header(w, status, err)
             row = self.draw_ports(row, h, w, log_lines, hardware)
@@ -360,6 +370,12 @@ class Tui:
         self.put(0, 0, self.pending_yaml, self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
         self.put(1, 0, "ELN id (blank=none):")
         self.put(2, 0, self.eln_buf + "_", curses.A_BOLD)
+        self.put(h - 1, 0, "enter=next esc=back", self.col(C_ACCENT, curses.A_REVERSE))
+
+    def draw_steps_input(self, h, w):
+        self.put(0, 0, self.pending_yaml, self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
+        self.put(1, 0, "steps, e.g. 1:5 30:36 (blank=all):")
+        self.put(2, 0, self.steps_buf + "_", curses.A_BOLD)
         self.put(h - 1, 0, "enter=start esc=back", self.col(C_ACCENT, curses.A_REVERSE))
 
     # ------------------------------------------------------------------ keys
@@ -394,18 +410,28 @@ class Tui:
             elif ch in (curses.KEY_ENTER, 10, 13):
                 self.pending_yaml = self.files[self.sel]
                 self.eln_buf = ""
+                self.steps_buf = ""
                 self.mode = ELN
             elif ch == 27:
                 self.mode = MAIN
         elif self.mode == ELN:
             if ch in (curses.KEY_ENTER, 10, 13):
-                self.do_start()
+                self.mode = STEPS_IN
             elif ch == 27:
                 self.mode = PICK
             elif ch in (curses.KEY_BACKSPACE, 127, 8):
                 self.eln_buf = self.eln_buf[:-1]
             elif ord("0") <= ch <= ord("9"):
                 self.eln_buf += chr(ch)
+        elif self.mode == STEPS_IN:
+            if ch in (curses.KEY_ENTER, 10, 13):
+                self.do_start()
+            elif ch == 27:
+                self.mode = ELN
+            elif ch in (curses.KEY_BACKSPACE, 127, 8):
+                self.steps_buf = self.steps_buf[:-1]
+            elif ch in (ord(":"), ord(" ")) or ord("0") <= ch <= ord("9"):
+                self.steps_buf += chr(ch)
         return True
 
     # ------------------------------------------------------------------ loop

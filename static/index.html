@@ -705,6 +705,12 @@
                                     <div class="eln-dropdown" id="eln-dropdown"></div>
                                 </div>
                             </div>
+                            <div class="eln-label">
+                                <span class="eln-label-text">Steps</span>
+                                <input type="text" class="eln-input" id="steps-input"
+                                       placeholder="e.g. 1:5 30:36" autocomplete="off"
+                                       style="width: 9rem;">
+                            </div>
                             <button class="action-btn btn-start" id="action-btn" disabled>▶ START</button>
                         </div>
                         <div class="error-msg" id="error-msg"></div>
@@ -745,6 +751,7 @@
         const elElapsed      = document.getElementById('stat-elapsed');
         const elSelect       = document.getElementById('program-select');
         const elElnInput     = document.getElementById('eln-input');
+        const elStepsInput   = document.getElementById('steps-input');
         const elElnDropdown  = document.getElementById('eln-dropdown');
         const elBtn          = document.getElementById('action-btn');
         const elError        = document.getElementById('error-msg');
@@ -813,6 +820,7 @@
 
                 elSelect.disabled   = true;
                 elElnInput.disabled = true;
+                elStepsInput.disabled = true;
                 elBtn.textContent   = '■ STOP';
                 elBtn.className     = 'action-btn btn-stop';
                 elBtn.disabled      = false;
@@ -827,6 +835,7 @@
 
                 elSelect.disabled   = false;
                 elElnInput.disabled = false;
+                elStepsInput.disabled = false;
                 elBtn.textContent   = '▶ START';
                 elBtn.className     = 'action-btn btn-start';
                 elBtn.disabled      = (elSelect.value === '');
@@ -839,6 +848,7 @@
             headerDot.style.background = '#f0a500';
             elSelect.disabled  = true;
             elElnInput.disabled = true;
+            elStepsInput.disabled = true;
             elBtn.className    = 'action-btn btn-busy';
             elBtn.disabled     = true;
             clearInterval(elapsedTimer);
@@ -921,7 +931,7 @@
 
         // ── compiled steps ───────────────────────────────────────────────────
 
-        const STEP_RE = /Executing .*?Step (\d+)\/(\d+)/;
+        const STEP_RE = /(?:Executing|Skipping) .*?Step (\d+)\/(\d+)/;
         let stepsRenderKey = '';
         let stepsUserScrollTs = 0;
         let stepsProgrammaticScroll = false;
@@ -1140,11 +1150,21 @@
                 // START
                 const yaml_file = elSelect.value;
                 if (!yaml_file) return;
+                const stepsRaw = elStepsInput.value.trim();
+                let stepsList = null;
+                if (stepsRaw) {
+                    stepsList = stepsRaw.split(/\s+/);
+                    if (!stepsList.every(t => /^\d+(:\d+)?$/.test(t))) {
+                        showError('Invalid step range — use N or N:M, e.g. 1:5 30:36');
+                        return;
+                    }
+                }
                 setBusy('STARTING…');
                 try {
                     const elnRaw = elElnInput.value.trim();
                     const body = { yaml_file };
                     if (isIntegerString(elnRaw)) body.eln_id = parseInt(elnRaw, 10);
+                    if (stepsList) body.steps = stepsList;
                     const r = await fetch('/control/start', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },

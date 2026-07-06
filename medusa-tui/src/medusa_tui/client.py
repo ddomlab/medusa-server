@@ -7,7 +7,8 @@ import urllib.parse
 import urllib.request
 
 _PORT_LOG_RE = re.compile(r"Set device (\S+) to port (\S+)")
-_STEP_LOG_RE = re.compile(r"Executing .*?Step (\d+)/(\d+)")
+_STEP_LOG_RE = re.compile(r"(?:Executing|Skipping) .*?Step (\d+)/(\d+)")
+_STEP_RANGE_RE = re.compile(r"\d+(:\d+)?")
 
 
 class ClientError(Exception):
@@ -50,10 +51,13 @@ class MedusaClient:
     def status(self) -> dict:
         return self._request("GET", "/control/status")
 
-    def start(self, yaml_file: str, eln_id: int | None = None) -> dict:
+    def start(self, yaml_file: str, eln_id: int | None = None,
+              steps: list[str] | None = None) -> dict:
         body: dict = {"yaml_file": yaml_file}
         if eln_id is not None:
             body["eln_id"] = eln_id
+        if steps:
+            body["steps"] = steps
         return self._request("POST", "/control/start", body)
 
     def stop(self) -> dict:
@@ -96,8 +100,16 @@ def ports_from_logs(lines: list[str]) -> dict[str, str]:
     return state
 
 
+def parse_step_ranges(text: str) -> list[str] | None:
+    """Split '1:5 30:36 3' into validated range tokens; None if any is invalid."""
+    tokens = text.split()
+    if all(_STEP_RANGE_RE.fullmatch(t) for t in tokens):
+        return tokens
+    return None
+
+
 def current_step_from_logs(lines: list[str]) -> tuple[int, int] | None:
-    """Latest (step, total) from 'Executing <desc>, Step n/m' log lines."""
+    """Latest (step, total) from 'Executing/Skipping <desc>, Step n/m' log lines."""
     for line in reversed(lines):
         m = _STEP_LOG_RE.search(line)
         if m:
