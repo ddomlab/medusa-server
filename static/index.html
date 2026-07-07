@@ -260,6 +260,11 @@
             display: flex;
             gap: 0.75rem;
             align-items: stretch;
+            flex-wrap: wrap;
+        }
+
+        .launch-options {
+            margin-top: 1rem;
         }
 
         .eln-input {
@@ -506,6 +511,22 @@
             font-style: italic;
         }
 
+        .panel-toggle {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .panel-toggle:hover {
+            background: #222;
+        }
+
+        #log-tail.collapsed {
+            display: none;
+        }
+
         /* Ports line (live valve/pump state) */
         .ports-line {
             margin-top: 1rem;
@@ -737,6 +758,13 @@
                             <select class="program-select" id="program-select">
                                 <option value="">Loading programs…</option>
                             </select>
+                            <button class="action-btn btn-start" id="action-btn" disabled>▶ START</button>
+                            <button class="action-btn btn-preview" id="compile-btn" disabled
+                                    title="Dry-run: compile and log every step without touching hardware">⚙ COMPILE</button>
+                            <button class="action-btn btn-preview" id="sim-btn" disabled
+                                    title="Run against the Medusa simulation environment">▷ SIMULATE</button>
+                        </div>
+                        <div class="launch-row launch-options">
                             <div class="eln-label">
                                 <span class="eln-label-text">ELN Experiment ID</span>
                                 <div class="eln-combo">
@@ -748,13 +776,8 @@
                                 <span class="eln-label-text">Steps</span>
                                 <input type="text" class="eln-input" id="steps-input"
                                        placeholder="e.g. 1:5 30:36" autocomplete="off"
-                                       style="width: 9rem;">
+                                       style="width: 11rem;">
                             </div>
-                            <button class="action-btn btn-start" id="action-btn" disabled>▶ START</button>
-                            <button class="action-btn btn-preview" id="compile-btn" disabled
-                                    title="Dry-run: compile and log every step without touching hardware">⚙ COMPILE</button>
-                            <button class="action-btn btn-preview" id="sim-btn" disabled
-                                    title="Run against the Medusa simulation environment">▷ SIMULATE</button>
                         </div>
                         <div class="error-msg" id="error-msg"></div>
                     </div>
@@ -778,8 +801,11 @@
 
                 <!-- Live log tail -->
                 <div class="panel-block">
-                    <div class="panel-header">MEDUSA Output</div>
-                    <pre id="log-tail"><span class="log-empty-msg">No log yet.</span></pre>
+                    <div class="panel-header panel-toggle" id="log-toggle">
+                        <span>MEDUSA Output</span>
+                        <span id="log-caret">▸</span>
+                    </div>
+                    <pre id="log-tail" class="collapsed"><span class="log-empty-msg">No log yet.</span></pre>
                 </div>
 
             </div>
@@ -805,6 +831,8 @@
         const elIntMsg       = document.getElementById('intervention-message');
         const elContBtn      = document.getElementById('continue-btn');
         const elLogTail      = document.getElementById('log-tail');
+        const elLogToggle    = document.getElementById('log-toggle');
+        const elLogCaret     = document.getElementById('log-caret');
         const elPorts        = document.getElementById('ports-line');
         const elStepsHeader  = document.getElementById('steps-header');
         const elStepsList    = document.getElementById('steps-list');
@@ -1255,6 +1283,12 @@
 
         elCompileBtn.addEventListener('click', () => launchExperiment('dry_run', 'COMPILING…'));
         elSimBtn.addEventListener('click', () => launchExperiment('sim', 'SIMULATING…'));
+
+        elLogToggle.addEventListener('click', () => {
+            const collapsed = elLogTail.classList.toggle('collapsed');
+            elLogCaret.textContent = collapsed ? '▸' : '▾';
+            if (!collapsed) elLogTail.scrollTop = elLogTail.scrollHeight;
+        });
 
         elContBtn.addEventListener('click', async () => {
             elContBtn.disabled = true;
