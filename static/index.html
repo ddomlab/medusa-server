@@ -778,6 +778,13 @@
                                        placeholder="e.g. 1:5 30:36" autocomplete="off"
                                        style="width: 11rem;">
                             </div>
+                            <div class="eln-label">
+                                <span class="eln-label-text">Random Seed</span>
+                                <input type="text" class="eln-input" id="seed-input"
+                                       placeholder="optional" autocomplete="off"
+                                       style="width: 8rem;"
+                                       title="Seed for the run's random ordering; recorded in the compiled YAML header">
+                            </div>
                         </div>
                         <div class="error-msg" id="error-msg"></div>
                     </div>
@@ -821,6 +828,7 @@
         const elSelect       = document.getElementById('program-select');
         const elElnInput     = document.getElementById('eln-input');
         const elStepsInput   = document.getElementById('steps-input');
+        const elSeedInput    = document.getElementById('seed-input');
         const elElnDropdown  = document.getElementById('eln-dropdown');
         const elBtn          = document.getElementById('action-btn');
         const elCompileBtn   = document.getElementById('compile-btn');
@@ -894,6 +902,7 @@
                 elSelect.disabled   = true;
                 elElnInput.disabled = true;
                 elStepsInput.disabled = true;
+                elSeedInput.disabled  = true;
                 elBtn.textContent   = '■ STOP';
                 elBtn.className     = 'action-btn btn-stop';
                 elBtn.disabled      = false;
@@ -911,6 +920,7 @@
                 elSelect.disabled   = false;
                 elElnInput.disabled = false;
                 elStepsInput.disabled = false;
+                elSeedInput.disabled  = false;
                 elBtn.textContent   = '▶ START';
                 elBtn.className     = 'action-btn btn-start';
                 elBtn.disabled      = (elSelect.value === '');
@@ -926,6 +936,7 @@
             elSelect.disabled  = true;
             elElnInput.disabled = true;
             elStepsInput.disabled = true;
+            elSeedInput.disabled  = true;
             elBtn.className    = 'action-btn btn-busy';
             elBtn.disabled     = true;
             elCompileBtn.disabled = true;
@@ -1244,12 +1255,18 @@
                     return;
                 }
             }
+            const seedRaw = elSeedInput.value.trim();
+            if (seedRaw && !/^-?\d+$/.test(seedRaw)) {
+                showError('Random seed must be an integer');
+                return;
+            }
             setBusy(busyLabel);
             try {
                 const elnRaw = elElnInput.value.trim();
                 const body = { yaml_file, mode };
                 if (isIntegerString(elnRaw)) body.eln_id = parseInt(elnRaw, 10);
                 if (stepsList) body.steps = stepsList;
+                if (seedRaw) body.seed = parseInt(seedRaw, 10);
                 const r = await fetch('/control/start', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },

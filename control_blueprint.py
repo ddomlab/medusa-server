@@ -100,6 +100,12 @@ def create_blueprint(config_path: str = "config.yml"):
             if not isinstance(eln_id, int) or eln_id < 1:
                 return jsonify({"error": "eln_id must be a positive integer"}), 400
 
+        # optional RNG seed, forwarded to the runner's --seed flag
+        seed = data.get("seed")
+        if seed is not None:
+            if isinstance(seed, bool) or not isinstance(seed, int):
+                return jsonify({"error": "seed must be an integer"}), 400
+
         # launch mode: live (default), dry_run (--dry-run), or sim (--sim)
         mode = str(data.get("mode", "live")).replace("-", "_")
         if mode not in ("live", "dry_run", "sim"):
@@ -131,6 +137,8 @@ def create_blueprint(config_path: str = "config.yml"):
             cmd.append(f"--eln={eln_id}")
         if steps is not None:
             cmd += ["--steps", *steps]
+        if seed is not None:
+            cmd += ["--seed", str(seed)]
         if mode == "dry_run":
             cmd.append("--dry-run")
         elif mode == "sim":
