@@ -581,6 +581,23 @@
             color: #fff;
         }
 
+        .stage-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.625rem;
+            padding: 0.3rem 0.75rem;
+            background: #333;
+            color: #fff;
+            font-weight: 700;
+            border-bottom: 2px solid #000;
+        }
+
+        .stage-at {
+            color: #bbb;
+            font-weight: 400;
+            white-space: nowrap;
+        }
+
         .conn-device {
             padding: 0.375rem 0.75rem;
             background: #f8f8f8;
@@ -1005,7 +1022,15 @@
             elStepsHeader.textContent =
                 `Compiled Steps — ${compiledData.name ?? '?'} (${pos}/${compiledData.total_steps})`;
 
+            let prevStage;
             elStepsList.innerHTML = steps.map((s, i) => {
+                let rows = '';
+                if (i === 0 || s.stage !== prevStage) {
+                    prevStage = s.stage;
+                    const at = s.at != null
+                        ? `<span class="stage-at">at ${escapeHtml(String(s.at))}</span>` : '';
+                    rows += `<div class="stage-row"><span>▸ ${escapeHtml(String(s.stage ?? '?'))}</span>${at}</div>`;
+                }
                 const n = i + 1;
                 const cls = n === currentStep ? 'step-row step-current'
                           : n < currentStep  ? 'step-row step-done' : 'step-row';
@@ -1013,7 +1038,7 @@
                     ? `${escapeHtml(s.source ?? '?')} → ${escapeHtml(s.destination ?? '?')}` +
                       `<span class="step-vol">${escapeHtml(String(s.volume_mL ?? '?'))} mL</span>`
                     : escapeHtml(s.action ?? '?');
-                return `<div class="${cls}"><span class="step-num">${n}</span><span>${body}</span></div>`;
+                return rows + `<div class="${cls}"><span class="step-num">${n}</span><span>${body}</span></div>`;
             }).join('');
         }
 

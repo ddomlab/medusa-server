@@ -280,6 +280,7 @@ def create_blueprint(config_path: str = "config.yml"):
             for act in stage.get("actions") or []:
                 steps.append({
                     "stage": stage.get("stage"),
+                    "at": stage.get("at"),
                     "action": act.get("action"),
                     "source": act.get("source"),
                     "destination": act.get("destination"),

@@ -317,14 +317,17 @@ class Tui:
         view = h - 1 - row
         if view <= 0 or not steps:
             return
-        # window centered on the current step, shifted by manual scroll
-        center = cur_idx if cur_idx >= 0 else 0
-        desired = center - view // 2 + self.scroll
-        start = max(0, min(desired, len(steps) - view))
-        self.scroll += start - desired  # keep offset in range so j/k never drifts
 
-        for i, st in enumerate(steps[start:start + view]):
-            idx = start + i
+        # display lines: stage-marker rows interleaved with step rows
+        lines: list[tuple[str, int]] = []
+        cur_line = 0
+        prev_stage = object()
+        for idx, st in enumerate(steps):
+            if st.get("stage") != prev_stage:
+                prev_stage = st.get("stage")
+                at = st.get("at")
+                label = f"-- {prev_stage or '?'}" + (f" @ {at}" if at else "")
+                lines.append((label, curses.A_BOLD | curses.A_REVERSE))
             if st.get("action") == "transfer":
                 vol = st.get("volume_mL")
                 vol_s = f"{vol:g}mL" if isinstance(vol, (int, float)) else "?"
@@ -333,10 +336,19 @@ class Tui:
                 text = f"{idx + 1:>3}        {st.get('action')}"
             if idx == cur_idx:
                 attr = self.col(C_OK, curses.A_BOLD | curses.A_REVERSE)
+                cur_line = len(lines)
             elif idx < cur_idx:
                 attr = curses.A_DIM
             else:
                 attr = 0
+            lines.append((text, attr))
+
+        # window centered on the current step's line, shifted by manual scroll
+        desired = cur_line - view // 2 + self.scroll
+        start = max(0, min(desired, len(lines) - view))
+        self.scroll += start - desired  # keep offset in range so j/k never drifts
+
+        for i, (text, attr) in enumerate(lines[start:start + view]):
             self.put(row + i, 0, text, attr)
 
     def draw_connections(self, row, h, w, conn, log_lines, hardware, comp):
