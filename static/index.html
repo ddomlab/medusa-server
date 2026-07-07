@@ -395,6 +395,18 @@
             transform: translate(2px, 2px);
         }
 
+        .btn-preview {
+            background: #fff;
+            color: #000;
+            box-shadow: 3px 3px 0 #aaa;
+        }
+
+        .btn-preview:not(:disabled):hover {
+            background: #f0f0f0;
+            box-shadow: 1px 1px 0 #aaa;
+            transform: translate(2px, 2px);
+        }
+
         .btn-stop {
             background: #c0392b;
             color: #fff;
@@ -722,6 +734,10 @@
                                        style="width: 9rem;">
                             </div>
                             <button class="action-btn btn-start" id="action-btn" disabled>▶ START</button>
+                            <button class="action-btn btn-preview" id="compile-btn" disabled
+                                    title="Dry-run: compile and log every step without touching hardware">⚙ COMPILE</button>
+                            <button class="action-btn btn-preview" id="sim-btn" disabled
+                                    title="Run against the Medusa simulation environment">▷ SIMULATE</button>
                         </div>
                         <div class="error-msg" id="error-msg"></div>
                     </div>
@@ -764,6 +780,8 @@
         const elStepsInput   = document.getElementById('steps-input');
         const elElnDropdown  = document.getElementById('eln-dropdown');
         const elBtn          = document.getElementById('action-btn');
+        const elCompileBtn   = document.getElementById('compile-btn');
+        const elSimBtn       = document.getElementById('sim-btn');
         const elError        = document.getElementById('error-msg');
         const headerDot      = document.querySelector('.status-indicator');
         const elIntervention = document.getElementById('intervention-banner');
@@ -834,6 +852,8 @@
                 elBtn.textContent   = '■ STOP';
                 elBtn.className     = 'action-btn btn-stop';
                 elBtn.disabled      = false;
+                elCompileBtn.disabled = true;
+                elSimBtn.disabled     = true;
             } else {
                 elDot.className    = 'dot dot-stopped';
                 elLabel.textContent = 'STOPPED';
@@ -849,6 +869,8 @@
                 elBtn.textContent   = '▶ START';
                 elBtn.className     = 'action-btn btn-start';
                 elBtn.disabled      = (elSelect.value === '');
+                elCompileBtn.disabled = (elSelect.value === '');
+                elSimBtn.disabled     = (elSelect.value === '');
             }
         }
 
@@ -861,6 +883,8 @@
             elStepsInput.disabled = true;
             elBtn.className    = 'action-btn btn-busy';
             elBtn.disabled     = true;
+            elCompileBtn.disabled = true;
+            elSimBtn.disabled     = true;
             clearInterval(elapsedTimer);
         }
 
@@ -1147,8 +1171,44 @@
         // ── actions ──────────────────────────────────────────────────────────
 
         elSelect.addEventListener('change', () => {
-            if (!state.running) elBtn.disabled = (elSelect.value === '');
+            if (!state.running) {
+                elBtn.disabled        = (elSelect.value === '');
+                elCompileBtn.disabled = (elSelect.value === '');
+                elSimBtn.disabled     = (elSelect.value === '');
+            }
         });
+
+        async function launchExperiment(mode, busyLabel) {
+            clearError();
+            const yaml_file = elSelect.value;
+            if (!yaml_file || state.running) return;
+            const stepsRaw = elStepsInput.value.trim();
+            let stepsList = null;
+            if (stepsRaw) {
+                stepsList = stepsRaw.split(/\s+/);
+                if (!stepsList.every(t => /^(\d+(:\d*)?|:\d+)$/.test(t))) {
+                    showError('Invalid step range — use N, N:M, N: (to end), or :M (from start)');
+                    return;
+                }
+            }
+            setBusy(busyLabel);
+            try {
+                const elnRaw = elElnInput.value.trim();
+                const body = { yaml_file, mode };
+                if (isIntegerString(elnRaw)) body.eln_id = parseInt(elnRaw, 10);
+                if (stepsList) body.steps = stepsList;
+                const r = await fetch('/control/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const d = await r.json();
+                if (!r.ok) showError(d.error ?? 'Start failed');
+            } catch (e) {
+                showError('Network error');
+            }
+            await pollStatus();
+        }
 
         elBtn.addEventListener('click', async () => {
             clearError();
@@ -1162,38 +1222,14 @@
                 } catch (e) {
                     showError('Network error');
                 }
+                await pollStatus();
             } else {
-                // START
-                const yaml_file = elSelect.value;
-                if (!yaml_file) return;
-                const stepsRaw = elStepsInput.value.trim();
-                let stepsList = null;
-                if (stepsRaw) {
-                    stepsList = stepsRaw.split(/\s+/);
-                    if (!stepsList.every(t => /^(\d+(:\d*)?|:\d+)$/.test(t))) {
-                        showError('Invalid step range — use N, N:M, N: (to end), or :M (from start)');
-                        return;
-                    }
-                }
-                setBusy('STARTING…');
-                try {
-                    const elnRaw = elElnInput.value.trim();
-                    const body = { yaml_file };
-                    if (isIntegerString(elnRaw)) body.eln_id = parseInt(elnRaw, 10);
-                    if (stepsList) body.steps = stepsList;
-                    const r = await fetch('/control/start', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(body)
-                    });
-                    const d = await r.json();
-                    if (!r.ok) { showError(d.error ?? 'Start failed'); await pollStatus(); return; }
-                } catch (e) {
-                    showError('Network error');
-                }
+                await launchExperiment('live', 'STARTING…');
             }
-            await pollStatus();
         });
+
+        elCompileBtn.addEventListener('click', () => launchExperiment('dry_run', 'COMPILING…'));
+        elSimBtn.addEventListener('click', () => launchExperiment('sim', 'SIMULATING…'));
 
         elContBtn.addEventListener('click', async () => {
             elContBtn.disabled = true;

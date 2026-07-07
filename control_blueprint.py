@@ -100,6 +100,11 @@ def create_blueprint(config_path: str = "config.yml"):
             if not isinstance(eln_id, int) or eln_id < 1:
                 return jsonify({"error": "eln_id must be a positive integer"}), 400
 
+        # launch mode: live (default), dry_run (--dry-run), or sim (--sim)
+        mode = str(data.get("mode", "live")).replace("-", "_")
+        if mode not in ("live", "dry_run", "sim"):
+            return jsonify({"error": f"invalid mode: {mode!r} (use live, dry_run, or sim)"}), 400
+
         # optional step filter, forwarded to the runner's --steps flag;
         # each entry is "N" or "N:M", matching the Step X/Y numbers in the log
         steps = data.get("steps")
@@ -126,6 +131,10 @@ def create_blueprint(config_path: str = "config.yml"):
             cmd.append(f"--eln={eln_id}")
         if steps is not None:
             cmd += ["--steps", *steps]
+        if mode == "dry_run":
+            cmd.append("--dry-run")
+        elif mode == "sim":
+            cmd.append("--sim")
 
         try:
             log_fh = open(stderr_log, "w")
@@ -143,8 +152,8 @@ def create_blueprint(config_path: str = "config.yml"):
             start_file.write_text(now)
             threading.Thread(target=_reaper, args=(proc,), daemon=True).start()
 
-            logger.info(f"Started experiment pid={proc.pid} yaml={yaml_file}")
-            return jsonify({"status": "started", "pid": proc.pid, "yaml_file": yaml_file, "started_at": now})
+            logger.info(f"Started experiment pid={proc.pid} yaml={yaml_file} mode={mode}")
+            return jsonify({"status": "started", "pid": proc.pid, "yaml_file": yaml_file, "started_at": now, "mode": mode})
 
         except Exception as exc:
             logger.error(f"Failed to start experiment: {exc}")
