@@ -101,6 +101,10 @@ class MedusaApp:
         self.app.run(host=self.host, port=self.port, debug=self.debug)
 
 
+# Module-level Flask app so WSGI servers can serve `app:app`.
+# Gunicorn must run from the repo root (config.yml is resolved relatively).
+medusa_app = MedusaApp()
+app = medusa_app.app
+
 if __name__ == '__main__':
-    medusa_app = MedusaApp()
     medusa_app.run()
