@@ -36,12 +36,13 @@ def create_blueprint(config_path: str = "config.yml"):
         ctrl.get("python_exe_config", "~/MEDUSA/python_exe.txt")
     ).expanduser()
 
-    experiment_runner = Path(
-        ctrl.get("experiment_runner", "~/MEDUSA/experimentrunner.py")
-    ).expanduser()
+    # Runner working directory (contains programs/, graphs/, config/, logs/);
+    # exported as MEDUSA_WORKDIR so `python -m medusa_runner` resolves its
+    # directories against it.
+    workdir = Path(ctrl.get("workdir", "~/MEDUSA")).expanduser()
 
-    tasks_yaml_dir = Path(
-        ctrl.get("tasks_yaml_dir", "~/MEDUSA/tasks_yaml")
+    programs_dir = Path(
+        ctrl.get("programs_dir", ctrl.get("tasks_yaml_dir", "~/MEDUSA/programs"))
     ).expanduser()
 
     pid_file = Path(ctrl.get("pid_file", "/tmp/medusa_experiment.pid"))
@@ -127,12 +128,12 @@ def create_blueprint(config_path: str = "config.yml"):
         if _is_running(pid):
             return jsonify({"error": "experiment already running", "pid": pid}), 409
 
-        yaml_path = tasks_yaml_dir / yaml_file
+        yaml_path = programs_dir / yaml_file
         if not yaml_path.exists():
             return jsonify({"error": f"yaml file not found: {yaml_file}"}), 404
 
         python_exe = _python_exe()
-        cmd = [python_exe, str(experiment_runner), str(yaml_path), "--yes"]
+        cmd = [python_exe, "-m", "medusa_runner", str(yaml_path), "--yes"]
         if eln_id is not None:
             cmd.append(f"--eln={eln_id}")
         if steps is not None:
@@ -152,6 +153,8 @@ def create_blueprint(config_path: str = "config.yml"):
                 stdout=log_fh,
                 stderr=log_fh,
                 start_new_session=True,  # detach from terminal; survives server restart
+                cwd=str(workdir),
+                env={**os.environ, "MEDUSA_WORKDIR": str(workdir)},
             )
             log_fh.close()  # parent's fd copy can close; child keeps its own
 
