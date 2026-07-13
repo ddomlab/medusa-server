@@ -113,7 +113,8 @@ def create_blueprint(config_path: str = "config.yml"):
             return jsonify({"error": f"invalid mode: {mode!r} (use live, dry_run, or sim)"}), 400
 
         # optional step filter, forwarded to the runner's --steps flag;
-        # each entry is "N" or "N:M", matching the Step X/Y numbers in the log
+        # each entry is "N" or "N:M" ('-' works in place of ':'), matching
+        # the Step X/Y numbers in the log
         steps = data.get("steps")
         if steps is not None:
             if isinstance(steps, str):
@@ -121,8 +122,8 @@ def create_blueprint(config_path: str = "config.yml"):
             if not isinstance(steps, list) or not steps:
                 return jsonify({"error": "steps must be a non-empty list of ranges"}), 400
             for s in steps:
-                if not isinstance(s, str) or not re.fullmatch(r"\d+(:\d*)?|:\d+", s):
-                    return jsonify({"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M)"}), 400
+                if not isinstance(s, str) or not re.fullmatch(r"\d+([:-]\d*)?|[:-]\d+", s):
+                    return jsonify({"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M; - = :)"}), 400
 
         pid = _read_pid()
         if _is_running(pid):

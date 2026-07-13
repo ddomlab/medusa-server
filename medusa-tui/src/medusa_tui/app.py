@@ -191,7 +191,7 @@ class Tui:
         if self.steps_buf.strip():
             steps = parse_step_ranges(self.steps_buf)
             if steps is None:
-                self.say("bad step range (use N, N:M, N:, or :M)")
+                self.say("bad step range (use N, N:M, N:, or :M; - = :)")
                 return
         try:
             r = self.client.start(self.pending_yaml, eln, steps)
@@ -409,7 +409,7 @@ class Tui:
 
     def draw_steps_input(self, h, w):
         self.put(0, 0, self.pending_yaml, self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
-        self.put(1, 0, "steps, e.g. 1:5 6: :4 (blank=all):")
+        self.put(1, 0, "steps, e.g. 1:5 or 1-5 (blank=all):")
         self.put(2, 0, self.steps_buf + "_", curses.A_BOLD)
         self.put(h - 1, 0, "enter=start esc=back", self.col(C_ACCENT, curses.A_REVERSE))
 
@@ -465,7 +465,7 @@ class Tui:
                 self.mode = ELN
             elif ch in (curses.KEY_BACKSPACE, 127, 8):
                 self.steps_buf = self.steps_buf[:-1]
-            elif ch in (ord(":"), ord(" ")) or ord("0") <= ch <= ord("9"):
+            elif ch in (ord(":"), ord("-"), ord(" ")) or ord("0") <= ch <= ord("9"):
                 self.steps_buf += chr(ch)
         return True
 

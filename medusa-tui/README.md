@@ -57,7 +57,7 @@ Everything refreshes automatically every 2 s.
    from the experiment's `Executing/Skipping <desc>, Step n/m` log lines.
 
 The start flow's step filter (`1:5 30:36`, `3`, open-ended `6:` / `:6`, or
-blank for all) is forwarded
+blank for all; `-` works in place of `:`, handy on a bare numpad) is forwarded
 to the runner's `--steps` flag; the numbers match the `Step X/Y` numbers shown
 on the steps page and in the log, so you can re-run exactly the steps where a
 previous run failed.

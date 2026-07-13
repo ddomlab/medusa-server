@@ -334,12 +334,12 @@ class MedusaApp(App):
             if text.strip():
                 steps = parse_step_ranges(text)
                 if steps is None:
-                    self.notify("bad step range (use N, N:M, N:, or :M)", severity="error")
+                    self.notify("bad step range (use N, N:M, N:, or :M; - = :)", severity="error")
                     self.ask_steps(files, yaml_file, eln)
                     return
             self.do_start(yaml_file, int(eln) if eln else None, steps)
         self.push_screen(
-            TextPrompt(yaml_file, "steps, e.g. 1:5 6: :4 (blank=all):", r"[0-9: ]*"),
+            TextPrompt(yaml_file, "steps, e.g. 1:5 or 1-5 (blank=all):", r"[0-9:\- ]*"),
             on_steps)
 
     @work(thread=True, group="action")
