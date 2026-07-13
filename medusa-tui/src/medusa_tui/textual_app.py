@@ -105,10 +105,10 @@ class MedusaApp(App):
 
     BINDINGS = [
         Binding("tab", "next_page", "pg", priority=True),
-        Binding("s,slash", "start", "start"),
-        Binding("x,end", "stop", "stop"),
-        Binding("c,0", "continue_experiment", "cont"),
-        Binding("q", "quit", "quit"),
+        Binding("slash,s", "start", "start"),
+        Binding("*,x,end", "stop", "stop"),
+        Binding("0,c", "continue_experiment", "cont"),
+        Binding("4,q", "quit", "quit"),
         Binding("j,down", "scroll(1)", show=False),
         Binding("k,up", "scroll(-1)", show=False),
     ]
