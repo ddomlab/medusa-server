@@ -5,6 +5,8 @@ Endpoints:
   POST /control/start   {"yaml_file": "name.yaml"}  — launch experiment
   POST /control/stop                                 — stop running experiment
   GET  /control/status                               — check if running
+  POST /control/command — append raw actions to the live-session command file
+  GET  /control/command — list actions sent to the live session
 """
 
 import json
@@ -53,6 +55,7 @@ def create_blueprint(config_path: str = "config.yml"):
     hardware_state = Path(ctrl.get("hardware_state", "/tmp/medusa_hardware.json"))
     compiled_yaml = Path(ctrl.get("compiled_yaml", "/tmp/medusa_compiled.yaml"))
     graph_file = Path(ctrl.get("graph_file", "/tmp/current_graph.json")).expanduser()
+    command_file = Path(ctrl.get("command_file", "/tmp/medusa_live_commands.yaml"))
 
     # ------------------------------------------------------------------ helpers
 
@@ -215,6 +218,54 @@ def create_blueprint(config_path: str = "config.yml"):
             return jsonify({"error": "no intervention pending"}), 409
         intervention_ack.touch()
         return jsonify({"status": "continued"})
+
+    @bp.route("/command", methods=["POST"])
+    def send_command():
+        """Append raw actions to the live-session command file.
+
+        While the runner is inside an `await_command` loop it polls this file
+        (a YAML list of raw actions) and executes new entries as they appear;
+        `- action: exit_await_command` ends the loop. The file path is the
+        contract with the runner, which deletes the file on loop entry.
+
+        Body: a single action mapping, a list of them, or {"actions": [...]}.
+        """
+        data = request.get_json(silent=True)
+        if isinstance(data, dict):
+            actions = data["actions"] if "actions" in data else [data]
+        else:
+            actions = data
+        if not isinstance(actions, list) or not actions:
+            return jsonify({"error": 'body must be an action, a list of actions, or {"actions": [...]}'}), 400
+        for act in actions:
+            if not isinstance(act, dict) or not isinstance(act.get("action"), str) or not act["action"].strip():
+                return jsonify({"error": f"each entry must be a mapping with an 'action' name, got: {act!r}"}), 400
+
+        if not _is_running(_read_pid()):
+            return jsonify({"error": "no experiment running to receive commands"}), 409
+
+        try:
+            # One append-mode write keeps the file a valid YAML list even if
+            # the runner's poll reads it mid-update.
+            with open(command_file, "a") as f:
+                f.write(yaml.safe_dump(actions, sort_keys=False))
+        except OSError as exc:
+            logger.error(f"Failed to write command file: {exc}")
+            return jsonify({"error": str(exc)}), 500
+
+        logger.info(f"Queued {len(actions)} live command(s): {[a['action'] for a in actions]}")
+        return jsonify({"status": "queued", "queued": len(actions)})
+
+    @bp.route("/command", methods=["GET"])
+    def command_queue():
+        """Actions sent to the live session so far (including consumed ones)."""
+        try:
+            actions = yaml.safe_load(command_file.read_text())
+        except (FileNotFoundError, yaml.YAMLError):
+            return jsonify({"available": False, "actions": []})
+        if not isinstance(actions, list):
+            actions = []
+        return jsonify({"available": True, "actions": actions})
 
     @bp.route("/status", methods=["GET"])
     def experiment_status():

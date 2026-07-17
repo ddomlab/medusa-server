@@ -44,6 +44,11 @@ control:
   # GET /control/connections (used by medusa-tui)
   graph_file: /tmp/current_graph.json
 
+  # Live-session command file: POST /control/command appends raw actions here
+  # for the runner's await_command polling loop. The path is the contract with
+  # the runner, which deletes the file when it enters the loop.
+  command_file: /tmp/medusa_live_commands.yaml
+
 
 # MEDUSA Graph Editor Configuration
 # Copy this file and modify for your setup
