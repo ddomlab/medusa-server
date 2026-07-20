@@ -329,6 +329,24 @@ def create_blueprint(config_path: str = "config.yml"):
         ]
         return jsonify({"available": True, "devices": out})
 
+    @bp.route("/graph", methods=["GET"])
+    def graph():
+        """Vessel node names from the currently running experiment's machine graph.
+
+        Lets a live-control client offer the same vessel dropdowns the yaml
+        editor builds from a selected graph file, but sourced from the graph
+        actually in use for this run (copied to `graph_file` at start).
+        """
+        try:
+            graph = json.loads(graph_file.read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            return jsonify({"available": False, "vessels": []})
+        vessels = sorted(
+            n["name"] for n in graph.get("nodes", [])
+            if n.get("type") == "Vessel" and n.get("name")
+        )
+        return jsonify({"available": True, "vessels": vessels})
+
     @bp.route("/compiled", methods=["GET"])
     def compiled():
         """Flattened step list from the compiled experiment YAML."""
