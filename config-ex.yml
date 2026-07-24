@@ -49,6 +49,12 @@ control:
   # the runner, which deletes the file when it enters the loop.
   command_file: /tmp/medusa_live_commands.yaml
 
+  # Marker file the runner writes only while actually inside the
+  # await_command poll loop (removed on exit). Read by GET /control/status
+  # to report awaiting_command, distinguishing "process running" from
+  # "process running and awaiting live commands right now".
+  await_state: /tmp/medusa_await_state.json
+
 
 # MEDUSA Graph Editor Configuration
 # Copy this file and modify for your setup

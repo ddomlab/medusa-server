@@ -56,6 +56,7 @@ def create_blueprint(config_path: str = "config.yml"):
     compiled_yaml = Path(ctrl.get("compiled_yaml", "/tmp/medusa_compiled.yaml"))
     graph_file = Path(ctrl.get("graph_file", "/tmp/current_graph.json")).expanduser()
     command_file = Path(ctrl.get("command_file", "/tmp/medusa_live_commands.yaml"))
+    await_state = Path(ctrl.get("await_state", "/tmp/medusa_await_state.json"))
 
     # ------------------------------------------------------------------ helpers
 
@@ -289,7 +290,28 @@ def create_blueprint(config_path: str = "config.yml"):
                 intervention = json.loads(intervention_request.read_text())
             except (FileNotFoundError, json.JSONDecodeError):
                 pass
-        return jsonify({"running": running, "pid": pid if running else None, "started_at": started_at, "intervention": intervention})
+        # Only trust the await-state marker while the process is actually
+        # alive — it's written on await_command loop entry and removed on
+        # exit, so it tells apart "running" from "running and awaiting
+        # live commands right now" (still initializing, mid-transfer, etc.
+        # all report running=true but awaiting_command=false).
+        awaiting_command = False
+        awaiting_since = None
+        if running:
+            try:
+                state = json.loads(await_state.read_text())
+                awaiting_command = bool(state.get("awaiting"))
+                awaiting_since = state.get("since")
+            except (FileNotFoundError, json.JSONDecodeError):
+                pass
+        return jsonify({
+            "running": running,
+            "pid": pid if running else None,
+            "started_at": started_at,
+            "intervention": intervention,
+            "awaiting_command": awaiting_command,
+            "awaiting_since": awaiting_since,
+        })
 
     @bp.route("/hardware", methods=["GET"])
     def hardware():
