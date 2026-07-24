@@ -101,7 +101,7 @@ class MedusaApp:
     def run(self):
         """Start the Flask server"""
         logger.info(f"Starting MEDUSA server on {self.host}:{self.port}")
-        self.app.run(host=self.host, port=self.port, debug=self.debug)
+        self.app.run(host=self.host, port=self.port, debug=self.debug, threaded=True)
 
 
 # Module-level Flask app so WSGI servers can serve `app:app`.
