@@ -96,19 +96,18 @@ def create_blueprint(config_path: str = "config.yml"):
     def start_experiment():
         data = request.get_json(silent=True) or {}
         yaml_file = data.get("yaml_file", "").strip()
+        graph_override = data.get("graph_override", "").strip()
         if not yaml_file:
             return jsonify({"error": "yaml_file is required"}), 400
 
         eln_id = data.get("eln_id")
-        if eln_id is not None:
-            if not isinstance(eln_id, int) or eln_id < 1:
-                return jsonify({"error": "eln_id must be a positive integer"}), 400
+        if eln_id is not None and (not isinstance(eln_id, int) or eln_id < 1):
+            return jsonify({"error": "eln_id must be a positive integer"}), 400
 
         # optional RNG seed, forwarded to the runner's --seed flag
         seed = data.get("seed")
-        if seed is not None:
-            if isinstance(seed, bool) or not isinstance(seed, int):
-                return jsonify({"error": "seed must be an integer"}), 400
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+            return jsonify({"error": "seed must be an integer"}), 400
 
         # launch mode: live (default), dry_run (--dry-run), or sim (--sim)
         mode = str(data.get("mode", "live")).replace("-", "_")
@@ -127,6 +126,8 @@ def create_blueprint(config_path: str = "config.yml"):
             for s in steps:
                 if not isinstance(s, str) or not re.fullmatch(r"\d+([:-]\d*)?|[:-]\d+", s):
                     return jsonify({"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M; - = :)"}), 400
+        if not isinstance(graph_override, str):
+            return jsonify({"error": "graph_override must be a string"}), 400
 
         pid = _read_pid()
         if _is_running(pid):
@@ -148,6 +149,8 @@ def create_blueprint(config_path: str = "config.yml"):
             cmd.append("--dry-run")
         elif mode == "sim":
             cmd.append("--sim")
+        if graph_override != "":
+            cmd += ["--graph_override", str(graph_override)]
 
         try:
             log_fh = open(stderr_log, "w")
