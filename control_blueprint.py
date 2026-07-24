@@ -150,7 +150,7 @@ def create_blueprint(config_path: str = "config.yml"):
         elif mode == "sim":
             cmd.append("--sim")
         if graph_override != "":
-            cmd += ["--graph_override", str(graph_override)]
+            cmd += ["--graph-override", str(graph_override)]
 
         try:
             log_fh = open(stderr_log, "w")
