@@ -5,6 +5,8 @@ Endpoints:
   POST /control/start   {"yaml_file": "name.yaml"}  — launch experiment
   POST /control/stop                                 — stop running experiment
   GET  /control/status                               — check if running
+  POST /control/command — append raw actions to the live-session command file
+  GET  /control/command — list actions sent to the live session
 """
 
 import json
@@ -36,12 +38,13 @@ def create_blueprint(config_path: str = "config.yml"):
         ctrl.get("python_exe_config", "~/MEDUSA/python_exe.txt")
     ).expanduser()
 
-    experiment_runner = Path(
-        ctrl.get("experiment_runner", "~/MEDUSA/experimentrunner.py")
-    ).expanduser()
+    # Runner working directory (contains programs/, graphs/, config/, logs/);
+    # exported as MEDUSA_WORKDIR so `python -m medusa_runner` resolves its
+    # directories against it.
+    workdir = Path(ctrl.get("workdir", "~/MEDUSA")).expanduser()
 
-    tasks_yaml_dir = Path(
-        ctrl.get("tasks_yaml_dir", "~/MEDUSA/tasks_yaml")
+    programs_dir = Path(
+        ctrl.get("programs_dir", ctrl.get("tasks_yaml_dir", "~/MEDUSA/programs"))
     ).expanduser()
 
     pid_file = Path(ctrl.get("pid_file", "/tmp/medusa_experiment.pid"))
@@ -52,6 +55,8 @@ def create_blueprint(config_path: str = "config.yml"):
     hardware_state = Path(ctrl.get("hardware_state", "/tmp/medusa_hardware.json"))
     compiled_yaml = Path(ctrl.get("compiled_yaml", "/tmp/medusa_compiled.yaml"))
     graph_file = Path(ctrl.get("graph_file", "/tmp/current_graph.json")).expanduser()
+    command_file = Path(ctrl.get("command_file", "/tmp/medusa_live_commands.yaml"))
+    await_state = Path(ctrl.get("await_state", "/tmp/medusa_await_state.json"))
 
     # ------------------------------------------------------------------ helpers
 
@@ -92,19 +97,18 @@ def create_blueprint(config_path: str = "config.yml"):
     def start_experiment():
         data = request.get_json(silent=True) or {}
         yaml_file = data.get("yaml_file", "").strip()
+        graph_override = data.get("graph_override", "").strip()
         if not yaml_file:
             return jsonify({"error": "yaml_file is required"}), 400
 
         eln_id = data.get("eln_id")
-        if eln_id is not None:
-            if not isinstance(eln_id, int) or eln_id < 1:
-                return jsonify({"error": "eln_id must be a positive integer"}), 400
+        if eln_id is not None and (not isinstance(eln_id, int) or eln_id < 1):
+            return jsonify({"error": "eln_id must be a positive integer"}), 400
 
         # optional RNG seed, forwarded to the runner's --seed flag
         seed = data.get("seed")
-        if seed is not None:
-            if isinstance(seed, bool) or not isinstance(seed, int):
-                return jsonify({"error": "seed must be an integer"}), 400
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+            return jsonify({"error": "seed must be an integer"}), 400
 
         # launch mode: live (default), dry_run (--dry-run), or sim (--sim)
         mode = str(data.get("mode", "live")).replace("-", "_")
@@ -112,7 +116,8 @@ def create_blueprint(config_path: str = "config.yml"):
             return jsonify({"error": f"invalid mode: {mode!r} (use live, dry_run, or sim)"}), 400
 
         # optional step filter, forwarded to the runner's --steps flag;
-        # each entry is "N" or "N:M", matching the Step X/Y numbers in the log
+        # each entry is "N" or "N:M" ('-' works in place of ':'), matching
+        # the Step X/Y numbers in the log
         steps = data.get("steps")
         if steps is not None:
             if isinstance(steps, str):
@@ -120,19 +125,21 @@ def create_blueprint(config_path: str = "config.yml"):
             if not isinstance(steps, list) or not steps:
                 return jsonify({"error": "steps must be a non-empty list of ranges"}), 400
             for s in steps:
-                if not isinstance(s, str) or not re.fullmatch(r"\d+(:\d*)?|:\d+", s):
-                    return jsonify({"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M)"}), 400
+                if not isinstance(s, str) or not re.fullmatch(r"\d+([:-]\d*)?|[:-]\d+", s):
+                    return jsonify({"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M; - = :)"}), 400
+        if not isinstance(graph_override, str):
+            return jsonify({"error": "graph_override must be a string"}), 400
 
         pid = _read_pid()
         if _is_running(pid):
             return jsonify({"error": "experiment already running", "pid": pid}), 409
 
-        yaml_path = tasks_yaml_dir / yaml_file
+        yaml_path = programs_dir / yaml_file
         if not yaml_path.exists():
             return jsonify({"error": f"yaml file not found: {yaml_file}"}), 404
 
         python_exe = _python_exe()
-        cmd = [python_exe, str(experiment_runner), str(yaml_path), "--yes"]
+        cmd = [python_exe, "-m", "medusa_runner", str(yaml_path), "--yes"]
         if eln_id is not None:
             cmd.append(f"--eln={eln_id}")
         if steps is not None:
@@ -143,6 +150,8 @@ def create_blueprint(config_path: str = "config.yml"):
             cmd.append("--dry-run")
         elif mode == "sim":
             cmd.append("--sim")
+        if graph_override != "":
+            cmd += ["--graph-override", str(graph_override)]
 
         try:
             log_fh = open(stderr_log, "w")
@@ -152,6 +161,8 @@ def create_blueprint(config_path: str = "config.yml"):
                 stdout=log_fh,
                 stderr=log_fh,
                 start_new_session=True,  # detach from terminal; survives server restart
+                cwd=str(workdir),
+                env={**os.environ, "MEDUSA_WORKDIR": str(workdir)},
             )
             log_fh.close()  # parent's fd copy can close; child keeps its own
 
@@ -212,6 +223,54 @@ def create_blueprint(config_path: str = "config.yml"):
         intervention_ack.touch()
         return jsonify({"status": "continued"})
 
+    @bp.route("/command", methods=["POST"])
+    def send_command():
+        """Append raw actions to the live-session command file.
+
+        While the runner is inside an `await_command` loop it polls this file
+        (a YAML list of raw actions) and executes new entries as they appear;
+        `- action: exit_await_command` ends the loop. The file path is the
+        contract with the runner, which deletes the file on loop entry.
+
+        Body: a single action mapping, a list of them, or {"actions": [...]}.
+        """
+        data = request.get_json(silent=True)
+        if isinstance(data, dict):
+            actions = data["actions"] if "actions" in data else [data]
+        else:
+            actions = data
+        if not isinstance(actions, list) or not actions:
+            return jsonify({"error": 'body must be an action, a list of actions, or {"actions": [...]}'}), 400
+        for act in actions:
+            if not isinstance(act, dict) or not isinstance(act.get("action"), str) or not act["action"].strip():
+                return jsonify({"error": f"each entry must be a mapping with an 'action' name, got: {act!r}"}), 400
+
+        if not _is_running(_read_pid()):
+            return jsonify({"error": "no experiment running to receive commands"}), 409
+
+        try:
+            # One append-mode write keeps the file a valid YAML list even if
+            # the runner's poll reads it mid-update.
+            with open(command_file, "a") as f:
+                f.write(yaml.safe_dump(actions, sort_keys=False))
+        except OSError as exc:
+            logger.error(f"Failed to write command file: {exc}")
+            return jsonify({"error": str(exc)}), 500
+
+        logger.info(f"Queued {len(actions)} live command(s): {[a['action'] for a in actions]}")
+        return jsonify({"status": "queued", "queued": len(actions)})
+
+    @bp.route("/command", methods=["GET"])
+    def command_queue():
+        """Actions sent to the live session so far (including consumed ones)."""
+        try:
+            actions = yaml.safe_load(command_file.read_text())
+        except (FileNotFoundError, yaml.YAMLError):
+            return jsonify({"available": False, "actions": []})
+        if not isinstance(actions, list):
+            actions = []
+        return jsonify({"available": True, "actions": actions})
+
     @bp.route("/status", methods=["GET"])
     def experiment_status():
         pid = _read_pid()
@@ -231,7 +290,28 @@ def create_blueprint(config_path: str = "config.yml"):
                 intervention = json.loads(intervention_request.read_text())
             except (FileNotFoundError, json.JSONDecodeError):
                 pass
-        return jsonify({"running": running, "pid": pid if running else None, "started_at": started_at, "intervention": intervention})
+        # Only trust the await-state marker while the process is actually
+        # alive — it's written on await_command loop entry and removed on
+        # exit, so it tells apart "running" from "running and awaiting
+        # live commands right now" (still initializing, mid-transfer, etc.
+        # all report running=true but awaiting_command=false).
+        awaiting_command = False
+        awaiting_since = None
+        if running:
+            try:
+                state = json.loads(await_state.read_text())
+                awaiting_command = bool(state.get("awaiting"))
+                awaiting_since = state.get("since")
+            except (FileNotFoundError, json.JSONDecodeError):
+                pass
+        return jsonify({
+            "running": running,
+            "pid": pid if running else None,
+            "started_at": started_at,
+            "intervention": intervention,
+            "awaiting_command": awaiting_command,
+            "awaiting_since": awaiting_since,
+        })
 
     @bp.route("/hardware", methods=["GET"])
     def hardware():
@@ -273,6 +353,24 @@ def create_blueprint(config_path: str = "config.yml"):
             for name, ports in sorted(devices.items())
         ]
         return jsonify({"available": True, "devices": out})
+
+    @bp.route("/graph", methods=["GET"])
+    def graph():
+        """Vessel node names from the currently running experiment's machine graph.
+
+        Lets a live-control client offer the same vessel dropdowns the yaml
+        editor builds from a selected graph file, but sourced from the graph
+        actually in use for this run (copied to `graph_file` at start).
+        """
+        try:
+            graph = json.loads(graph_file.read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            return jsonify({"available": False, "vessels": []})
+        vessels = sorted(
+            n["name"] for n in graph.get("nodes", [])
+            if n.get("type") == "Vessel" and n.get("name")
+        )
+        return jsonify({"available": True, "vessels": vessels})
 
     @bp.route("/compiled", methods=["GET"])
     def compiled():

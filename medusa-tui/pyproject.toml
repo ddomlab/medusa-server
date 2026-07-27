@@ -6,8 +6,12 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
 
+[project.optional-dependencies]
+textual = ["textual>=0.80"]
+
 [project.scripts]
 medusa-tui = "medusa_tui.app:main"
+medusa-tui-textual = "medusa_tui.textual_app:main"
 
 [build-system]
 requires = ["setuptools>=61"]

@@ -21,6 +21,18 @@ Both flags fall back to the `MEDUSA_URL` and `MEDUSA_PROGRAMS_DIR` environment
 variables. `--programs-dir` is the name of the managed directory (see
 `managed_directories` in the server's `config.yml`) containing task YAMLs.
 
+## Textual variant
+
+An alternative front-end built on [Textual](https://textual.textualize.io/)
+lives alongside the curses one — same server API, pages, and key map (plus
+mouse support and Textual's built-in footer/notifications). It needs the
+optional `textual` dependency:
+
+```bash
+pip install './medusa-tui[textual]'
+medusa-tui-textual --url http://<server>:5000
+```
+
 ## Keys
 
 | key | action |
@@ -45,7 +57,7 @@ Everything refreshes automatically every 2 s.
    from the experiment's `Executing/Skipping <desc>, Step n/m` log lines.
 
 The start flow's step filter (`1:5 30:36`, `3`, open-ended `6:` / `:6`, or
-blank for all) is forwarded
+blank for all; `-` works in place of `:`, handy on a bare numpad) is forwarded
 to the runner's `--steps` flag; the numbers match the `Step X/Y` numbers shown
 on the steps page and in the log, so you can re-run exactly the steps where a
 previous run failed.

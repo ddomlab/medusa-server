@@ -13,6 +13,7 @@ from camera_blueprint import camera_bp
 from medusa_graph_editor import create_blueprint as graph_editor_blueprint
 from medusa_yaml_editor import create_blueprint as yaml_editor_blueprint
 from medusa_file_management import create_blueprint as file_management_blueprint
+from medusa_live_control import create_blueprint as live_control_blueprint
 from control_blueprint import create_blueprint as control_blueprint
 from eln_blueprint import create_blueprint as eln_blueprint
 
@@ -59,11 +60,13 @@ class MedusaApp:
         self.app.register_blueprint(graph_editor_blueprint(config_path=self.config_path), url_prefix='/graph')
         self.app.register_blueprint(yaml_editor_blueprint(config_path=self.config_path), url_prefix='/program')
         self.app.register_blueprint(file_management_blueprint(config_path=self.config_path), url_prefix='/files')
+        self.app.register_blueprint(live_control_blueprint(config_path=self.config_path), url_prefix='/live')
         self.app.register_blueprint(control_blueprint(config_path=self.config_path), url_prefix='/control')
         self.app.register_blueprint(eln_blueprint(config_path=self.config_path), url_prefix='/eln')
         logger.info("Registered file management blueprint at /files")
         logger.info("Registered graph editor blueprint at /graph")
         logger.info("Registered YAML editor blueprint at /program")
+        logger.info("Registered live control blueprint at /live")
         logger.info("Registered ELN proxy blueprint at /eln")
     
     def _register_base_routes(self):
@@ -98,9 +101,13 @@ class MedusaApp:
     def run(self):
         """Start the Flask server"""
         logger.info(f"Starting MEDUSA server on {self.host}:{self.port}")
-        self.app.run(host=self.host, port=self.port, debug=self.debug)
+        self.app.run(host=self.host, port=self.port, debug=self.debug, threaded=True)
 
+
+# Module-level Flask app so WSGI servers can serve `app:app`.
+# Gunicorn must run from the repo root (config.yml is resolved relatively).
+medusa_app = MedusaApp()
+app = medusa_app.app
 
 if __name__ == '__main__':
-    medusa_app = MedusaApp()
     medusa_app.run()

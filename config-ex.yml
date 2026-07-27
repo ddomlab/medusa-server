@@ -7,7 +7,8 @@ server:
 managed_directories:
   example: ./example
   logs: /home/medusa/MEDUSA/logs
-  programs: /home/medusa/MEDUSA/tasks_yaml
+  programs: /home/medusa/MEDUSA/programs
+  graphs: /home/medusa/MEDUSA/graphs
 
 
 control:
@@ -15,11 +16,14 @@ control:
   # Edit this file over SSH to change interpreters without restarting the server.
   python_exe_config: ~/MEDUSA/python_exe.txt
 
-  # Absolute path to experimentrunner.py
-  experiment_runner: ~/MEDUSA/experimentrunner.py
+  # MEDUSA runner working directory (contains programs/, graphs/, config/, logs/).
+  # Passed to the runner as MEDUSA_WORKDIR; the runner is launched as
+  # `python -m medusa_runner`, so the medusa-runner package must be installed
+  # in the interpreter named by python_exe_config.
+  workdir: ~/MEDUSA
 
-  # Directory that holds task YAML files
-  tasks_yaml_dir: ~/MEDUSA/tasks_yaml
+  # Directory that holds experiment program YAML files
+  programs_dir: ~/MEDUSA/programs
 
   # PID file written on start, removed on exit
   pid_file: /tmp/medusa_experiment.pid
@@ -40,6 +44,17 @@ control:
   # GET /control/connections (used by medusa-tui)
   graph_file: /tmp/current_graph.json
 
+  # Live-session command file: POST /control/command appends raw actions here
+  # for the runner's await_command polling loop. The path is the contract with
+  # the runner, which deletes the file when it enters the loop.
+  command_file: /tmp/medusa_live_commands.yaml
+
+  # Marker file the runner writes only while actually inside the
+  # await_command poll loop (removed on exit). Read by GET /control/status
+  # to report awaiting_command, distinguishing "process running" from
+  # "process running and awaiting live commands right now".
+  await_state: /tmp/medusa_await_state.json
+
 
 # MEDUSA Graph Editor Configuration
 # Copy this file and modify for your setup
@@ -54,7 +69,7 @@ device_name: "MEDUSA"
 # Path to a YAML file containing the ELN API key, e.g.:
 #   ELN_API_KEY: "your-key-here"
 # Falls back to the ELN_API_KEY environment variable if the file is missing.
-eln_api_key_path: "/home/medusa/MEDUSA/tasks/config/apikey.yaml"
+eln_api_key_path: "/home/medusa/MEDUSA/config/apikey.yaml"
 
 # Home URL - where the logo links to
 # Set this to your main server's index page

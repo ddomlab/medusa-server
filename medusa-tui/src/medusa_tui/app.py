@@ -191,7 +191,7 @@ class Tui:
         if self.steps_buf.strip():
             steps = parse_step_ranges(self.steps_buf)
             if steps is None:
-                self.say("bad step range (use N, N:M, N:, or :M)")
+                self.say("bad step range (use N, N:M, N:, or :M; - = :)")
                 return
         try:
             r = self.client.start(self.pending_yaml, eln, steps)
@@ -257,7 +257,7 @@ class Tui:
         intervention = (status or {}).get("intervention")
         if intervention:
             note = intervention.get("message") if isinstance(intervention, dict) else str(intervention)
-            self.put(row, 0, f"! PAUSED: {note or 'intervention'} (c=continue)", self.col(C_WARN, bold | rev))
+            self.put(row, 0, f"! PAUSED: {note or 'intervention'} (c/0=continue)", self.col(C_WARN, bold | rev))
             row += 1
         return row
 
@@ -266,12 +266,12 @@ class Tui:
         rev = curses.A_REVERSE
         # transient message wins over the key hints
         if self.mode == CONFIRM_STOP:
-            self.put(h - 1, 0, "stop experiment? y/n", self.col(C_ERR, bold | rev))
+            self.put(h - 1, 0, "stop experiment? y/0=yes n=no", self.col(C_ERR, bold | rev))
         elif self.msg and time.time() < self.msg_until:
             attr = self.col(C_ERR if "fail" in self.msg else C_OK, rev)
             self.put(h - 1, 0, self.msg, attr)
         else:
-            self.put(h - 1, 0, "tab:pg s:start x:stop c:cont q:quit", self.col(C_ACCENT, rev))
+            self.put(h - 1, 0, "tab:pg s//:start x/end:stop c/0:cont q:quit", self.col(C_ACCENT, rev))
 
     def draw_ports(self, row, h, w, log_lines, hardware) -> int:
         # shared on every page: compact "name:port" tokens wrapped over up to 3 lines
@@ -409,7 +409,7 @@ class Tui:
 
     def draw_steps_input(self, h, w):
         self.put(0, 0, self.pending_yaml, self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
-        self.put(1, 0, "steps, e.g. 1:5 6: :4 (blank=all):")
+        self.put(1, 0, "steps, e.g. 1:5 or 1-5 (blank=all):")
         self.put(2, 0, self.steps_buf + "_", curses.A_BOLD)
         self.put(h - 1, 0, "enter=start esc=back", self.col(C_ACCENT, curses.A_REVERSE))
 
@@ -419,11 +419,11 @@ class Tui:
         if self.mode == MAIN:
             if ch in (ord("q"), ord("Q")):
                 return False
-            if ch == ord("s"):
+            if ch in (ord("s"), ord("/"),):
                 self.open_picker()
-            elif ch == ord("x"):
+            elif ch in (ord("x"), curses.KEY_END):
                 self.mode = CONFIRM_STOP
-            elif ch == ord("c"):
+            elif ch in (ord("c"), ord("0")):
                 self.do_continue()
             elif ch == 9:  # tab: cycle pages
                 self.page = (self.page + 1) % N_PAGES
@@ -433,7 +433,7 @@ class Tui:
             elif ch in (curses.KEY_UP, ord("k")) and self.page != PAGE_STATUS:
                 self.scroll -= 1
         elif self.mode == CONFIRM_STOP:
-            if ch in (ord("y"), ord("Y")):
+            if ch in (ord("y"), ord("Y"), ord("0")):
                 self.do_stop()
             else:
                 self.mode = MAIN
@@ -465,7 +465,7 @@ class Tui:
                 self.mode = ELN
             elif ch in (curses.KEY_BACKSPACE, 127, 8):
                 self.steps_buf = self.steps_buf[:-1]
-            elif ch in (ord(":"), ord(" ")) or ord("0") <= ch <= ord("9"):
+            elif ch in (ord(":"), ord("-"), ord(" ")) or ord("0") <= ch <= ord("9"):
                 self.steps_buf += chr(ch)
         return True
 

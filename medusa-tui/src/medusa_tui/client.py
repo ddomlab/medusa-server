@@ -8,8 +8,8 @@ import urllib.request
 
 _PORT_LOG_RE = re.compile(r"Set device (\S+) to port (\S+)")
 _STEP_LOG_RE = re.compile(r"(?:Executing|Skipping) .*?Step (\d+)/(\d+)")
-# N, N:M, N: (to end), :M (from start)
-_STEP_RANGE_RE = re.compile(r"\d+(:\d*)?|:\d+")
+# N, N:M, N: (to end), :M (from start); '-' is interchangeable with ':'
+_STEP_RANGE_RE = re.compile(r"\d+([:-]\d*)?|[:-]\d+")
 
 
 class ClientError(Exception):
@@ -102,7 +102,7 @@ def ports_from_logs(lines: list[str]) -> dict[str, str]:
 
 
 def parse_step_ranges(text: str) -> list[str] | None:
-    """Split '1:5 30:36 3' into validated range tokens; None if any is invalid."""
+    """Split '1:5 30-36 3' into validated range tokens; None if any is invalid."""
     tokens = text.split()
     if all(_STEP_RANGE_RE.fullmatch(t) for t in tokens):
         return tokens
