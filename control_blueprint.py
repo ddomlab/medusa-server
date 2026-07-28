@@ -65,7 +65,7 @@ def create_blueprint(config_path: str = "config.yml"):
             exe = python_exe_config_file.read_text().strip()
             if exe:
                 return exe
-        return str(Path("~/miniconda3/envs/medusa-dev/bin/python").expanduser())
+        return str(Path(__file__).resolve().parent / ".venv" / "bin" / "python")
 
     def _read_pid() -> int | None:
         try:
