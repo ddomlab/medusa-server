@@ -34,9 +34,7 @@ def create_blueprint(config_path: str = "config.yml"):
 
     ctrl = config.get("control", {})
 
-    python_exe_config_file = Path(
-        ctrl.get("python_exe_config", "~/MEDUSA/python_exe.txt")
-    ).expanduser()
+    python_exe_config = ctrl.get("python_exe")
 
     # Runner working directory (contains programs/, graphs/, config/, logs/);
     # exported as MEDUSA_WORKDIR so `python -m medusa_runner` resolves its
@@ -61,11 +59,9 @@ def create_blueprint(config_path: str = "config.yml"):
     # ------------------------------------------------------------------ helpers
 
     def _python_exe() -> str:
-        if python_exe_config_file.exists():
-            exe = python_exe_config_file.read_text().strip()
-            if exe:
-                return exe
-        return str(Path(__file__).resolve().parent / ".venv" / "bin" / "python")
+        if python_exe_config:
+            return str(Path(python_exe_config).expanduser())
+        return str(workdir / ".venv" / "bin" / "python")
 
     def _read_pid() -> int | None:
         try:

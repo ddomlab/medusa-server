@@ -12,14 +12,14 @@ managed_directories:
 
 
 control:
-  # Path to a plain-text file containing the python executable to use.
-  # Edit this file over SSH to change interpreters without restarting the server.
-  python_exe_config: ~/MEDUSA/python_exe.txt
+  # Python executable used to launch the experiment runner. If unset, defaults
+  # to <workdir>/.venv/bin/python.
+  # python_exe: ~/miniconda3/envs/medusa-dev/bin/python
 
   # MEDUSA runner working directory (contains programs/, graphs/, config/, logs/).
   # Passed to the runner as MEDUSA_WORKDIR; the runner is launched as
   # `python -m medusa_runner`, so the medusa-runner package must be installed
-  # in the interpreter named by python_exe_config.
+  # in the interpreter named by python_exe.
   workdir: ~/MEDUSA
 
   # Directory that holds experiment program YAML files
