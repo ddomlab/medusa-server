@@ -102,7 +102,7 @@ def transfer():
 # Use it:
 # from app import MedusaApp
 # from medusa_control_blueprint import medusa_bp
-# 
+#
 # app = MedusaApp()
 # app.register_blueprint(medusa_bp)
 # app.run()

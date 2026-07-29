@@ -122,7 +122,9 @@ def create_blueprint(config_path: str = "config.yml"):
                 return jsonify({"error": "steps must be a non-empty list of ranges"}), 400
             for s in steps:
                 if not isinstance(s, str) or not re.fullmatch(r"\d+([:-]\d*)?|[:-]\d+", s):
-                    return jsonify({"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M; - = :)"}), 400
+                    return jsonify(
+                        {"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M; - = :)"}
+                    ), 400
         if not isinstance(graph_override, str):
             return jsonify({"error": "graph_override must be a string"}), 400
 
@@ -168,7 +170,15 @@ def create_blueprint(config_path: str = "config.yml"):
             threading.Thread(target=_reaper, args=(proc,), daemon=True).start()
 
             logger.info(f"Started experiment pid={proc.pid} yaml={yaml_file} mode={mode}")
-            return jsonify({"status": "started", "pid": proc.pid, "yaml_file": yaml_file, "started_at": now, "mode": mode})
+            return jsonify(
+                {
+                    "status": "started",
+                    "pid": proc.pid,
+                    "yaml_file": yaml_file,
+                    "started_at": now,
+                    "mode": mode,
+                }
+            )
 
         except Exception as exc:
             logger.error(f"Failed to start experiment: {exc}")
@@ -238,8 +248,14 @@ def create_blueprint(config_path: str = "config.yml"):
         if not isinstance(actions, list) or not actions:
             return jsonify({"error": 'body must be an action, a list of actions, or {"actions": [...]}'}), 400
         for act in actions:
-            if not isinstance(act, dict) or not isinstance(act.get("action"), str) or not act["action"].strip():
-                return jsonify({"error": f"each entry must be a mapping with an 'action' name, got: {act!r}"}), 400
+            if (
+                not isinstance(act, dict)
+                or not isinstance(act.get("action"), str)
+                or not act["action"].strip()
+            ):
+                return jsonify(
+                    {"error": f"each entry must be a mapping with an 'action' name, got: {act!r}"}
+                ), 400
 
         if not _is_running(_read_pid()):
             return jsonify({"error": "no experiment running to receive commands"}), 409
@@ -300,14 +316,16 @@ def create_blueprint(config_path: str = "config.yml"):
                 awaiting_since = state.get("since")
             except (FileNotFoundError, json.JSONDecodeError):
                 pass
-        return jsonify({
-            "running": running,
-            "pid": pid if running else None,
-            "started_at": started_at,
-            "intervention": intervention,
-            "awaiting_command": awaiting_command,
-            "awaiting_since": awaiting_since,
-        })
+        return jsonify(
+            {
+                "running": running,
+                "pid": pid if running else None,
+                "started_at": started_at,
+                "intervention": intervention,
+                "awaiting_command": awaiting_command,
+                "awaiting_since": awaiting_since,
+            }
+        )
 
     @bp.route("/hardware", methods=["GET"])
     def hardware():
@@ -319,9 +337,7 @@ def create_blueprint(config_path: str = "config.yml"):
         """
         try:
             state = json.loads(hardware_state.read_text())
-            updated_at = datetime.fromtimestamp(
-                hardware_state.stat().st_mtime, tz=timezone.utc
-            ).isoformat()
+            updated_at = datetime.fromtimestamp(hardware_state.stat().st_mtime, tz=timezone.utc).isoformat()
             return jsonify({"available": True, "state": state, "updated_at": updated_at})
         except (FileNotFoundError, json.JSONDecodeError):
             return jsonify({"available": False, "state": None, "updated_at": None})
@@ -344,7 +360,9 @@ def create_blueprint(config_path: str = "config.yml"):
         out = [
             {
                 "name": name,
-                "ports": [{"port": p, "target": t} for p, t in sorted(ports.items(), key=lambda kv: str(kv[0]))],
+                "ports": [
+                    {"port": p, "target": t} for p, t in sorted(ports.items(), key=lambda kv: str(kv[0]))
+                ],
             }
             for name, ports in sorted(devices.items())
         ]
@@ -363,8 +381,7 @@ def create_blueprint(config_path: str = "config.yml"):
         except (FileNotFoundError, json.JSONDecodeError):
             return jsonify({"available": False, "vessels": []})
         vessels = sorted(
-            n["name"] for n in graph.get("nodes", [])
-            if n.get("type") == "Vessel" and n.get("name")
+            n["name"] for n in graph.get("nodes", []) if n.get("type") == "Vessel" and n.get("name")
         )
         return jsonify({"available": True, "vessels": vessels})
 
@@ -380,21 +397,25 @@ def create_blueprint(config_path: str = "config.yml"):
         steps = []
         for stage in data.get("stages") or []:
             for act in stage.get("actions") or []:
-                steps.append({
-                    "stage": stage.get("stage"),
-                    "at": stage.get("at"),
-                    "action": act.get("action"),
-                    "source": act.get("source"),
-                    "destination": act.get("destination"),
-                    "volume_mL": act.get("volume_mL"),
-                })
+                steps.append(
+                    {
+                        "stage": stage.get("stage"),
+                        "at": stage.get("at"),
+                        "action": act.get("action"),
+                        "source": act.get("source"),
+                        "destination": act.get("destination"),
+                        "volume_mL": act.get("volume_mL"),
+                    }
+                )
         meta = data.get("metadata") or {}
-        return jsonify({
-            "available": True,
-            "name": meta.get("name"),
-            "total_steps": meta.get("total_steps", len(steps)),
-            "steps": steps,
-        })
+        return jsonify(
+            {
+                "available": True,
+                "name": meta.get("name"),
+                "total_steps": meta.get("total_steps", len(steps)),
+                "steps": steps,
+            }
+        )
 
     @bp.route("/logs", methods=["GET"])
     def experiment_logs():

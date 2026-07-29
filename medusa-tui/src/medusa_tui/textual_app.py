@@ -17,17 +17,16 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import (ContentSwitcher, Footer, Input, Label, Log,
-                             OptionList, Static)
+from textual.widgets import ContentSwitcher, Footer, Input, Label, Log, OptionList, Static
 
 from .app import POLL_INTERVAL, _elapsed, _hardware_items, _ports_state
-from .client import (ClientError, MedusaClient, current_step_from_logs,
-                     parse_step_ranges)
+from .client import ClientError, MedusaClient, current_step_from_logs, parse_step_ranges
 
 PAGES = ["page-status", "page-steps", "page-conn"]
 
 
 # ---------------------------------------------------------------- modals
+
 
 class PickScreen(ModalScreen[str | None]):
     """Pick a task yaml from the server's programs directory."""
@@ -81,6 +80,7 @@ class ConfirmStop(ModalScreen[bool]):
 
 
 # ------------------------------------------------------------------ app
+
 
 class MedusaApp(App):
     TITLE = "MEDUSA"
@@ -176,16 +176,19 @@ class MedusaApp(App):
         elif status is None:
             text = "[bold yellow]MEDUSA  connecting...[/]"
         elif status.get("running"):
-            text = (f"[bold reverse green]MEDUSA  RUN {_elapsed(status.get('started_at'))}"
-                    f"  pid {status.get('pid')}[/]")
+            text = (
+                f"[bold reverse green]MEDUSA  RUN {_elapsed(status.get('started_at'))}"
+                f"  pid {status.get('pid')}[/]"
+            )
         else:
             text = "[bold reverse yellow]MEDUSA  IDLE[/]"
 
         intervention = (status or {}).get("intervention")
         if intervention:
             note = intervention.get("message") if isinstance(intervention, dict) else str(intervention)
-            text += (f"\n[bold reverse yellow]! PAUSED: {escape(str(note or 'intervention'))}"
-                     f" (c/0=continue)[/]")
+            text += (
+                f"\n[bold reverse yellow]! PAUSED: {escape(str(note or 'intervention'))} (c/0=continue)[/]"
+            )
         self.query_one("#header", Static).update(text)
 
     def update_ports(self, log_lines, hardware) -> None:
@@ -211,8 +214,10 @@ class MedusaApp(App):
         cur = current_step_from_logs(log_lines)
         cur_idx = cur[0] - 1 if cur else -1
         pos = str(cur[0]) if cur else "-"
-        lines = [f"[bold reverse cyan]steps: {escape(str(comp.get('name') or '?'))}"
-                 f"  {pos}/{comp.get('total_steps')}[/]"]
+        lines = [
+            f"[bold reverse cyan]steps: {escape(str(comp.get('name') or '?'))}"
+            f"  {pos}/{comp.get('total_steps')}[/]"
+        ]
 
         # display lines: stage-marker rows interleaved with step rows
         cur_line = 0
@@ -302,8 +307,7 @@ class MedusaApp(App):
             self.call_from_thread(self.notify, f"list failed: {e}", severity="error")
             return
         if not files:
-            self.call_from_thread(self.notify, f"no yaml files in '{self.programs_dir}'",
-                                  severity="warning")
+            self.call_from_thread(self.notify, f"no yaml files in '{self.programs_dir}'", severity="warning")
             return
         self.call_from_thread(self.ask_yaml, files)
 
@@ -314,6 +318,7 @@ class MedusaApp(App):
         def on_pick(yaml_file: str | None) -> None:
             if yaml_file is not None:
                 self.ask_eln(files, yaml_file)
+
         self.push_screen(PickScreen(files), on_pick)
 
     def ask_eln(self, files: list[str], yaml_file: str) -> None:
@@ -322,8 +327,8 @@ class MedusaApp(App):
                 self.ask_yaml(files)
             else:
                 self.ask_steps(files, yaml_file, eln)
-        self.push_screen(
-            TextPrompt(yaml_file, "ELN id (blank=none):", r"[0-9]*"), on_eln)
+
+        self.push_screen(TextPrompt(yaml_file, "ELN id (blank=none):", r"[0-9]*"), on_eln)
 
     def ask_steps(self, files: list[str], yaml_file: str, eln: str) -> None:
         def on_steps(text: str | None) -> None:
@@ -338,9 +343,10 @@ class MedusaApp(App):
                     self.ask_steps(files, yaml_file, eln)
                     return
             self.do_start(yaml_file, int(eln) if eln else None, steps)
+
         self.push_screen(
-            TextPrompt(yaml_file, "steps, e.g. 1:5 or 1-5 (blank=all):", r"[0-9:\- ]*"),
-            on_steps)
+            TextPrompt(yaml_file, "steps, e.g. 1:5 or 1-5 (blank=all):", r"[0-9:\- ]*"), on_steps
+        )
 
     @work(thread=True, group="action")
     def do_start(self, yaml_file: str, eln: int | None, steps: list[str] | None) -> None:
@@ -354,6 +360,7 @@ class MedusaApp(App):
         def on_confirm(yes: bool | None) -> None:
             if yes:
                 self.do_stop()
+
         self.push_screen(ConfirmStop(), on_confirm)
 
     @work(thread=True, group="action")

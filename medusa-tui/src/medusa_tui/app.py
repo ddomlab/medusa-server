@@ -11,8 +11,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from .client import (ClientError, MedusaClient, current_step_from_logs,
-                     parse_step_ranges, ports_from_logs)
+from .client import ClientError, MedusaClient, current_step_from_logs, parse_step_ranges, ports_from_logs
 
 POLL_INTERVAL = 2.0
 MSG_TTL = 5.0
@@ -92,8 +91,14 @@ class Poller(threading.Thread):
 
     def snapshot(self):
         with self.lock:
-            return (self.status, list(self.log_lines), self.hardware,
-                    self.connections, self.compiled, self.error)
+            return (
+                self.status,
+                list(self.log_lines),
+                self.hardware,
+                self.connections,
+                self.compiled,
+                self.error,
+            )
 
 
 def _elapsed(started_at: str | None) -> str:
@@ -257,7 +262,9 @@ class Tui:
         intervention = (status or {}).get("intervention")
         if intervention:
             note = intervention.get("message") if isinstance(intervention, dict) else str(intervention)
-            self.put(row, 0, f"! PAUSED: {note or 'intervention'} (c/0=continue)", self.col(C_WARN, bold | rev))
+            self.put(
+                row, 0, f"! PAUSED: {note or 'intervention'} (c/0=continue)", self.col(C_WARN, bold | rev)
+            )
             row += 1
         return row
 
@@ -348,7 +355,7 @@ class Tui:
         start = max(0, min(desired, len(lines) - view))
         self.scroll += start - desired  # keep offset in range so j/k never drifts
 
-        for i, (text, attr) in enumerate(lines[start:start + view]):
+        for i, (text, attr) in enumerate(lines[start : start + view]):
             self.put(row + i, 0, text, attr)
 
     def draw_connections(self, row, h, w, conn, log_lines, hardware, comp):
@@ -378,24 +385,31 @@ class Tui:
             lines.append((f"- {dev.get('name')}:", self.col(C_ACCENT, curses.A_BOLD)))
             for p in dev.get("ports", []):
                 if active is not None and str(p.get("port")) == active:
-                    lines.append((f"| {p.get('port')}. {p.get('target')} <", self.col(C_OK, curses.A_BOLD | curses.A_REVERSE)))
+                    lines.append(
+                        (
+                            f"| {p.get('port')}. {p.get('target')} <",
+                            self.col(C_OK, curses.A_BOLD | curses.A_REVERSE),
+                        )
+                    )
                 else:
                     lines.append((f"| {p.get('port')}. {p.get('target')}", 0))
         view = h - 1 - row
         if view <= 0:
             return
         self.scroll = max(0, min(self.scroll, len(lines) - view))
-        for i, (text, attr) in enumerate(lines[self.scroll:self.scroll + view]):
+        for i, (text, attr) in enumerate(lines[self.scroll : self.scroll + view]):
             self.put(row + i, 0, text, attr)
 
     def draw_picker(self, h, w):
-        self.put(0, 0, "start: pick yaml (enter=ok esc=back)", self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
+        self.put(
+            0, 0, "start: pick yaml (enter=ok esc=back)", self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE)
+        )
         view = h - 2
         if self.sel < self.pick_top:
             self.pick_top = self.sel
         elif self.sel >= self.pick_top + view:
             self.pick_top = self.sel - view + 1
-        for i, name in enumerate(self.files[self.pick_top:self.pick_top + view]):
+        for i, name in enumerate(self.files[self.pick_top : self.pick_top + view]):
             idx = self.pick_top + i
             attr = curses.A_REVERSE if idx == self.sel else 0
             self.put(1 + i, 0, name, attr)
@@ -419,7 +433,10 @@ class Tui:
         if self.mode == MAIN:
             if ch in (ord("q"), ord("Q")):
                 return False
-            if ch in (ord("s"), ord("/"),):
+            if ch in (
+                ord("s"),
+                ord("/"),
+            ):
                 self.open_picker()
             elif ch in (ord("x"), curses.KEY_END):
                 self.mode = CONFIRM_STOP

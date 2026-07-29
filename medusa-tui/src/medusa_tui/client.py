@@ -52,8 +52,7 @@ class MedusaClient:
     def status(self) -> dict:
         return self._request("GET", "/control/status")
 
-    def start(self, yaml_file: str, eln_id: int | None = None,
-              steps: list[str] | None = None) -> dict:
+    def start(self, yaml_file: str, eln_id: int | None = None, steps: list[str] | None = None) -> dict:
         body: dict = {"yaml_file": yaml_file}
         if eln_id is not None:
             body["eln_id"] = eln_id
