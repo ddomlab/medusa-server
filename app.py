@@ -92,6 +92,11 @@ class MedusaApp:
         def camera_page():
             """Serve camera control page"""
             return send_from_directory('static/', 'camera.html')
+
+        @self.app.route('/camera-live', methods=['GET'])
+        def camera_live_page():
+            """Serve camera live stream page"""
+            return send_from_directory('static/', 'camera-live.html')
     
     def register_blueprint(self, blueprint, **options):
         """Register a custom Flask Blueprint"""
