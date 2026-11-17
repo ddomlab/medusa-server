@@ -79,6 +79,25 @@ class ConfirmStop(ModalScreen[bool]):
         self.dismiss(event.key in ("y", "Y", "0"))
 
 
+class ConfirmGraph(ModalScreen[bool]):
+    """Shown when the server refuses a start because the machine graph differs
+    from the one the selected program last ran with. y confirms."""
+
+    def __init__(self, message: str):
+        super().__init__()
+        self.message = message
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="dialog"):
+            yield Label("different machine graph", classes="title")
+            yield Label(escape(self.message), classes="danger")
+            yield Label("start anyway? y=yes other=no")
+
+    def on_key(self, event) -> None:
+        event.stop()
+        self.dismiss(event.key in ("y", "Y"))
+
+
 # ------------------------------------------------------------------ app
 
 
@@ -89,7 +108,7 @@ class MedusaApp(App):
     #header, #ports { height: auto; }
     #ports { color: cyan; }
     Log { border: none; padding: 0; }
-    PickScreen, TextPrompt, ConfirmStop { align: center middle; }
+    PickScreen, TextPrompt, ConfirmStop, ConfirmGraph { align: center middle; }
     #dialog {
         width: 90%;
         max-width: 70;
@@ -349,12 +368,32 @@ class MedusaApp(App):
         )
 
     @work(thread=True, group="action")
-    def do_start(self, yaml_file: str, eln: int | None, steps: list[str] | None) -> None:
+    def do_start(
+        self,
+        yaml_file: str,
+        eln: int | None,
+        steps: list[str] | None,
+        ack_graph: bool = False,
+    ) -> None:
         try:
-            r = self.client.start(yaml_file, eln, steps)
+            r = self.client.start(yaml_file, eln, steps, ack_graph=ack_graph)
             self.call_from_thread(self.notify, f"started pid {r.get('pid')}")
         except ClientError as e:
+            # The server refuses once when the program would run against a
+            # different (or since-edited) machine graph; ask before overriding.
+            if e.payload.get("reason") == "graph_changed":
+                self.call_from_thread(self.ask_graph, yaml_file, eln, steps, str(e))
+                return
             self.call_from_thread(self.notify, f"start failed: {e}", severity="error")
+
+    def ask_graph(self, yaml_file: str, eln: int | None, steps: list[str] | None, message: str) -> None:
+        def on_confirm(yes: bool | None) -> None:
+            if yes:
+                self.do_start(yaml_file, eln, steps, ack_graph=True)
+            else:
+                self.notify("start cancelled (graph mismatch)", severity="warning")
+
+        self.push_screen(ConfirmGraph(message), on_confirm)
 
     def action_stop(self) -> None:
         def on_confirm(yes: bool | None) -> None:

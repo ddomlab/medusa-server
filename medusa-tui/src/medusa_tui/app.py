@@ -17,7 +17,7 @@ POLL_INTERVAL = 2.0
 MSG_TTL = 5.0
 
 # UI modes
-MAIN, PICK, ELN, CONFIRM_STOP, STEPS_IN = range(5)
+MAIN, PICK, ELN, CONFIRM_STOP, STEPS_IN, CONFIRM_GRAPH = range(6)
 
 # pages shown while in MAIN mode
 PAGE_STATUS, PAGE_STEPS, PAGE_CONN = range(3)
@@ -152,6 +152,7 @@ class Tui:
         self.eln_buf = ""
         self.steps_buf = ""
         self.pending_yaml = ""
+        self.graph_warning = ""
         self.has_colors = False
         self.page = PAGE_STEPS
         self.scroll = 0
@@ -190,7 +191,7 @@ class Tui:
         self.pick_top = 0
         self.mode = PICK
 
-    def do_start(self):
+    def do_start(self, ack_graph: bool = False):
         eln = int(self.eln_buf) if self.eln_buf else None
         steps = None
         if self.steps_buf.strip():
@@ -199,9 +200,15 @@ class Tui:
                 self.say("bad step range (use N, N:M, N:, or :M; - = :)")
                 return
         try:
-            r = self.client.start(self.pending_yaml, eln, steps)
+            r = self.client.start(self.pending_yaml, eln, steps, ack_graph=ack_graph)
             self.say(f"started pid {r.get('pid')}")
         except ClientError as e:
+            # The server refuses once when this program would run against a
+            # different (or edited) machine graph; ask before overriding.
+            if e.payload.get("reason") == "graph_changed":
+                self.graph_warning = str(e)
+                self.mode = CONFIRM_GRAPH
+                return
             self.say(f"start failed: {e}")
         self.mode = MAIN
 
@@ -274,6 +281,9 @@ class Tui:
         # transient message wins over the key hints
         if self.mode == CONFIRM_STOP:
             self.put(h - 1, 0, "stop experiment? y/0=yes n=no", self.col(C_ERR, bold | rev))
+        elif self.mode == CONFIRM_GRAPH:
+            self.put(h - 2, 0, f"! {self.graph_warning}", self.col(C_WARN, bold))
+            self.put(h - 1, 0, "graph differs — start anyway? y=yes n=no", self.col(C_WARN, bold | rev))
         elif self.msg and time.time() < self.msg_until:
             attr = self.col(C_ERR if "fail" in self.msg else C_OK, rev)
             self.put(h - 1, 0, self.msg, attr)
@@ -453,6 +463,12 @@ class Tui:
             if ch in (ord("y"), ord("Y"), ord("0")):
                 self.do_stop()
             else:
+                self.mode = MAIN
+        elif self.mode == CONFIRM_GRAPH:
+            if ch in (ord("y"), ord("Y")):
+                self.do_start(ack_graph=True)
+            else:
+                self.say("start cancelled (graph mismatch)")
                 self.mode = MAIN
         elif self.mode == PICK:
             if ch in (curses.KEY_UP, ord("k")):

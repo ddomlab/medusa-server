@@ -40,11 +40,17 @@ medusa-tui-textual --url http://<server>:5000
 | `tab` | cycle pages: status/logs → steps → connections |
 | `j`/`k` or arrows | scroll the steps/connections pages |
 | `s` | start: pick a task YAML, optionally enter an ELN id and a step filter |
+| `y` | confirm a start the server flagged as using a different machine graph |
 | `x` | stop the running experiment (asks `y/n`) |
 | `c` | continue past a pending intervention |
 | `q` | quit |
 
 Everything refreshes automatically every 2 s.
+
+If the selected program would run against a different machine graph than it
+last did — a different file, or the same file after it was edited — the server
+refuses the start (HTTP 409, `reason: graph_changed`) and the TUI shows the
+mismatch and waits for `y` before re-sending with `ack_graph`.
 
 ## Pages
 

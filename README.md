@@ -51,6 +51,16 @@ Blueprint for file operations:
 - `PUT /api/files/<dir>/<file>` - Upload (overwrites!)
 - `DELETE /api/files/<dir>/<file>` - Delete
 
+### control_blueprint.py
+Starts and stops the experiment runner, and guards against running a protocol
+against the wrong machine graph. See "Graph change guard" below.
+
+### graph_history.py
+Read-only mirror of the runner's record of which machine graph each program
+last ran with. The runner
+(`MEDUSA/src/medusa_runner/graph_history.py`) owns writing that file; this
+module only reads it, so the two can live in separate venvs.
+
 ### example_custom_blueprint.py
 Shows how to add custom endpoints
 
@@ -107,6 +117,30 @@ def transfer():
 # app.register_blueprint(medusa_bp)
 # app.run()
 ```
+
+## Graph change guard
+
+An experiment YAML is written against a particular machine graph. After every
+*live* run the runner records, in `<workdir>/config/graph_history.json`, which
+graph that program used and a hash of the graph's contents (canonical JSON, so
+a cosmetic re-save by the graph editor is not flagged). Dry-runs and sims are
+deliberately not recorded, so a scratch graph cannot overwrite what the
+protocol really uses.
+
+- `GET /control/graph-check?yaml_file=<name>[&graph_override=<name>]` returns
+  `{status, changed, graph_layout, graph_hash, previous, message}`, where
+  status is `ok`, `new`, `changed_file`, `changed_content`, `missing`, or
+  `no_graph`.
+- `POST /control/start` refuses with **409** and `reason: "graph_changed"`
+  when status is `changed_file` or `changed_content`. Re-post the same body
+  with `"ack_graph": true` to launch anyway.
+
+The homepage shows the current graph and its short hash under the launch row
+and raises a confirmation dialog on the 409; both medusa-tui front-ends prompt
+with `y` to confirm.
+
+Optional `control:` keys: `graphs_dir`, `graph_history_file` (defaults shown in
+`config-ex.yml`).
 
 ## Testing
 

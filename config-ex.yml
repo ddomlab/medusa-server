@@ -31,6 +31,13 @@ control:
   # stderr from the experiment process (useful for diagnosing crashes)
   stderr_log: /tmp/medusa_experiment.err
 
+  # Machine graph directory and the runner's record of which graph each program
+  # last ran with. Used by GET /control/graph-check and by POST /control/start,
+  # which refuses (409, reason=graph_changed) unless the caller sends
+  # ack_graph. Both default to the paths shown, relative to workdir.
+  # graphs_dir: ~/MEDUSA/graphs
+  # graph_history_file: ~/MEDUSA/config/graph_history.json
+
   # JSON file the experiment side may write with live pump/valve port state,
   # served at GET /control/hardware (used by medusa-tui)
   hardware_state: /tmp/medusa_hardware.json

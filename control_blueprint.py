@@ -3,6 +3,7 @@ MEDUSA experiment process control blueprint.
 
 Endpoints:
   POST /control/start   {"yaml_file": "name.yaml"}  — launch experiment
+  GET  /control/graph-check?yaml_file=name.yaml      — last-used-graph comparison
   POST /control/stop                                 — stop running experiment
   GET  /control/status                               — check if running
   POST /control/command — append raw actions to the live-session command file
@@ -22,6 +23,8 @@ from pathlib import Path
 
 import yaml
 from flask import Blueprint, jsonify, request
+
+import graph_history
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +59,13 @@ def create_blueprint(config_path: str = "config.yml"):
     command_file = Path(ctrl.get("command_file", "/tmp/medusa_live_commands.yaml"))
     await_state = Path(ctrl.get("await_state", "/tmp/medusa_await_state.json"))
 
+    # Written by the runner after every live run (see
+    # MEDUSA/src/medusa_runner/graph_history.py); read here to warn before launch.
+    graphs_dir = Path(ctrl.get("graphs_dir", workdir / "graphs")).expanduser()
+    graph_history_file = Path(
+        ctrl.get("graph_history_file", workdir / "config" / graph_history.HISTORY_FILENAME)
+    ).expanduser()
+
     # ------------------------------------------------------------------ helpers
 
     def _python_exe() -> str:
@@ -79,6 +89,37 @@ def create_blueprint(config_path: str = "config.yml"):
             return False
         except PermissionError:
             return True  # exists but not ours to signal
+
+    def _resolve_graph(yaml_path: Path, graph_override: str = "") -> tuple[str | None, Path | None]:
+        """Graph layout name and file path a program would run with.
+
+        Mirrors the runner: `metadata.graph_layout` unless overridden, resolved
+        inside the workdir's graphs/ directory, with a fallback to the bare
+        filename for legacy values like 'config/10Valve.json'.
+        """
+        graph_layout = graph_override or None
+        if graph_layout is None:
+            try:
+                cfg = yaml.safe_load(yaml_path.read_text()) or {}
+                graph_layout = (cfg.get("metadata") or {}).get("graph_layout")
+            except (OSError, yaml.YAMLError) as exc:
+                logger.warning(f"Could not read graph_layout from {yaml_path}: {exc}")
+                return None, None
+        if not graph_layout:
+            return None, None
+        candidate = graphs_dir / graph_layout
+        if not candidate.exists():
+            legacy = graphs_dir / Path(graph_layout).name
+            if legacy.exists():
+                return graph_layout, legacy
+        return graph_layout, candidate
+
+    def _graph_check(yaml_path: Path, graph_override: str = "") -> dict:
+        """Compare the graph a program is about to use with its last recorded one."""
+        graph_layout, graph_path = _resolve_graph(yaml_path, graph_override)
+        result = graph_history.check(graph_history_file, yaml_path.name, graph_layout, graph_path)
+        result["message"] = graph_history.describe(result)
+        return result
 
     def _reaper(proc: subprocess.Popen):
         """Daemon thread: reaps zombie and removes PID/start files when process exits."""
@@ -136,6 +177,18 @@ def create_blueprint(config_path: str = "config.yml"):
         if not yaml_path.exists():
             return jsonify({"error": f"yaml file not found: {yaml_file}"}), 404
 
+        # Guard against running a protocol against an unexpected machine graph.
+        # The user acknowledges once per launch by re-posting with ack_graph.
+        check = _graph_check(yaml_path, graph_override)
+        if check["changed"] and not data.get("ack_graph"):
+            return jsonify(
+                {
+                    "error": check["message"],
+                    "reason": "graph_changed",
+                    "graph_check": check,
+                }
+            ), 409
+
         python_exe = _python_exe()
         cmd = [python_exe, "-m", "medusa_runner", str(yaml_path), "--yes"]
         if eln_id is not None:
@@ -177,12 +230,27 @@ def create_blueprint(config_path: str = "config.yml"):
                     "yaml_file": yaml_file,
                     "started_at": now,
                     "mode": mode,
+                    "graph_check": check,
                 }
             )
 
         except Exception as exc:
             logger.error(f"Failed to start experiment: {exc}")
             return jsonify({"error": str(exc)}), 500
+
+    @bp.route("/graph-check", methods=["GET"])
+    def graph_check():
+        """Pre-flight: is this program about to use a different graph than last time?
+
+        Query params: yaml_file (required), graph_override (optional).
+        """
+        yaml_file = (request.args.get("yaml_file") or "").strip()
+        if not yaml_file:
+            return jsonify({"error": "yaml_file is required"}), 400
+        yaml_path = programs_dir / yaml_file
+        if not yaml_path.exists():
+            return jsonify({"error": f"yaml file not found: {yaml_file}"}), 404
+        return jsonify(_graph_check(yaml_path, (request.args.get("graph_override") or "").strip()))
 
     @bp.route("/stop", methods=["POST"])
     def stop_experiment():
