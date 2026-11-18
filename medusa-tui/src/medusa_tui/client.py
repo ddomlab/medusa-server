@@ -72,8 +72,8 @@ class MedusaClient:
         """Launch an experiment.
 
         The server refuses with HTTP 409 (`reason: graph_changed`) when the
-        program is about to run against a different machine graph than it last
-        did; re-call with ack_graph=True to confirm.
+        program is about to run against a different machine graph than the
+        device's last live run; re-call with ack_graph=True to confirm.
         """
         body: dict = {"yaml_file": yaml_file}
         if eln_id is not None:

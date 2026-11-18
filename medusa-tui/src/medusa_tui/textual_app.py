@@ -81,7 +81,7 @@ class ConfirmStop(ModalScreen[bool]):
 
 class ConfirmGraph(ModalScreen[bool]):
     """Shown when the server refuses a start because the machine graph differs
-    from the one the selected program last ran with. y confirms."""
+    from the device's last live run. y confirms."""
 
     def __init__(self, message: str):
         super().__init__()

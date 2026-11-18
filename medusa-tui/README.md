@@ -47,9 +47,9 @@ medusa-tui-textual --url http://<server>:5000
 
 Everything refreshes automatically every 2 s.
 
-If the selected program would run against a different machine graph than it
-last did — a different file, or the same file after it was edited — the server
-refuses the start (HTTP 409, `reason: graph_changed`) and the TUI shows the
+If the selected program would run against a different machine graph than the
+device's last live run (of any program) — a different file, or the same file
+after it was edited — the server refuses the start (HTTP 409, `reason: graph_changed`) and the TUI shows the
 mismatch and waits for `y` before re-sending with `ack_graph`.
 
 ## Pages

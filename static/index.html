@@ -972,8 +972,9 @@
         }
 
         // ── last-used graph ─────────────────────────────────────────────────
-        // The runner records which machine graph each program ran with, plus a
-        // hash of that graph's contents. /control/graph-check compares the two,
+        // The runner records which machine graph the device last ran live with
+        // (any program), plus a hash of that graph's contents.
+        // /control/graph-check compares the selected program's graph to it,
         // so a swapped graph file — or an edit to the same file — is visible
         // before anything touches hardware.
 
@@ -1007,7 +1008,7 @@
                 elGraphNote.textContent = '⚠ ' + d.message;
             } else if (d.status === 'ok') {
                 elGraphNote.textContent = '⬡ Graph ' + describeGraph(d.graph_layout, d.graph_hash)
-                    + '  — same as last run';
+                    + '  — same as last live run';
             } else if (d.status === 'new') {
                 elGraphNote.textContent = '⬡ Graph ' + describeGraph(d.graph_layout, d.graph_hash)
                     + '  — no previous run recorded';
@@ -1018,9 +1019,10 @@
 
         function confirmGraphChange(check) {
             const prev = check.previous || {};
-            elGraphMsg.textContent = check.message || 'This program is set to use a different machine graph than last time.';
+            elGraphMsg.textContent = check.message || 'This program is set to use a different machine graph than the last live run on this device.';
             elGraphProgram.textContent = check.program;
-            elGraphPrev.textContent = describeGraph(prev.graph_layout, prev.graph_hash, prev.last_used);
+            elGraphPrev.textContent = describeGraph(prev.graph_layout, prev.graph_hash, prev.last_used)
+                + (prev.program ? '  ·  ' + prev.program : '');
             elGraphNow.textContent = describeGraph(check.graph_layout, check.graph_hash);
             elGraphModal.classList.add('visible');
 
@@ -1453,7 +1455,7 @@
                 });
                 let d = await r.json();
                 // The server refuses the first attempt when the machine graph
-                // differs from the one this program last ran with; retry once
+                // differs from the device's last live run; retry once
                 // with the user's explicit acknowledgement.
                 if (r.status === 409 && d.reason === 'graph_changed') {
                     if (!await confirmGraphChange(d.graph_check)) {
@@ -1541,7 +1543,7 @@
                 <div class="modal-message" id="graph-modal-message"></div>
                 <table class="modal-table">
                     <tr><th>Program</th><td id="graph-modal-program"></td></tr>
-                    <tr><th>Last used</th><td id="graph-modal-prev"></td></tr>
+                    <tr><th>Last live run</th><td id="graph-modal-prev"></td></tr>
                     <tr><th>Now</th><td id="graph-modal-now"></td></tr>
                 </table>
                 <div class="modal-actions">

@@ -56,8 +56,8 @@ Starts and stops the experiment runner, and guards against running a protocol
 against the wrong machine graph. See "Graph change guard" below.
 
 ### graph_history.py
-Read-only mirror of the runner's record of which machine graph each program
-last ran with. The runner
+Read-only mirror of the runner's record of which machine graph the device
+last ran live with. The runner
 (`MEDUSA/src/medusa_runner/graph_history.py`) owns writing that file; this
 module only reads it, so the two can live in separate venvs.
 
@@ -120,12 +120,14 @@ def transfer():
 
 ## Graph change guard
 
-An experiment YAML is written against a particular machine graph. After every
+The machine has one physical configuration at a time. At the start of every
 *live* run the runner records, in `<workdir>/config/graph_history.json`, which
-graph that program used and a hash of the graph's contents (canonical JSON, so
-a cosmetic re-save by the graph editor is not flagged). Dry-runs and sims are
+graph the device is using, which program ran, and a hash of the graph's
+contents (canonical JSON, so a cosmetic re-save by the graph editor is not
+flagged). The history is per device, not per program: the next run of *any*
+program is compared against the last live run. Dry-runs and sims are
 deliberately not recorded, so a scratch graph cannot overwrite what the
-protocol really uses.
+machine really uses.
 
 - `GET /control/graph-check?yaml_file=<name>[&graph_override=<name>]` returns
   `{status, changed, graph_layout, graph_hash, previous, message}`, where
