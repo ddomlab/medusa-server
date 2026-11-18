@@ -120,14 +120,14 @@ def transfer():
 
 ## Graph change guard
 
-The machine has one physical configuration at a time. At the start of every
-*live* run the runner records, in `<workdir>/config/graph_history.json`, which
-graph the device is using, which program ran, and a hash of the graph's
-contents (canonical JSON, so a cosmetic re-save by the graph editor is not
-flagged). The history is per device, not per program: the next run of *any*
-program is compared against the last live run. Dry-runs and sims are
-deliberately not recorded, so a scratch graph cannot overwrite what the
-machine really uses.
+The machine has one physical configuration at a time. As soon as the hardware
+connects on every *live* run, the runner records, in
+`<workdir>/config/graph_history.json`, which graph the device is using, which
+program ran, and a hash of the graph's contents (canonical JSON, so a cosmetic
+re-save by the graph editor is not flagged). The history is per device, not
+per program: the next run of *any* program is compared against the last live
+run. Dry-runs and sims are deliberately not recorded, so a scratch graph
+cannot overwrite what the machine really uses.
 
 - `GET /control/graph-check?yaml_file=<name>[&graph_override=<name>]` returns
   `{status, changed, graph_layout, graph_hash, previous, message}`, where
