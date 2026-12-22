@@ -857,11 +857,12 @@
                             <select class="program-select" id="program-select">
                                 <option value="">Loading programs…</option>
                             </select>
-                            <button class="action-btn btn-start" id="action-btn" disabled>▶ START</button>
+                            <button class="action-btn btn-start" id="action-btn" disabled
+                                    title="Run: Compiles the YAML file and begins executing each transfer step on real hardware.">▶ START</button>
                             <button class="action-btn btn-preview" id="compile-btn" disabled
-                                    title="Dry-run: compile and log every step without touching hardware">⚙ COMPILE</button>
+                                    title="Compile: Reads the YAML file and compiles stages and treatments into a list of individual actions for review. Requires no medusa.sim package and runs quickly, but does not catch overflow errors.">⚙ COMPILE</button>
                             <button class="action-btn btn-preview" id="sim-btn" disabled
-                                    title="Run against the Medusa simulation environment">▷ SIMULATE</button>
+                                    title="Simulate: First compiles the experiment, then calls medusa.sim to individually check each step for errors. Catches overflow errors, &#39;impossible transfers,&#39; and some configuration errors.">▷ SIMULATE</button>
                         </div>
                         <div class="launch-row launch-options">
                             <div class="eln-label">
@@ -931,6 +932,7 @@
         const elSeedInput    = document.getElementById('seed-input');
         const elElnDropdown  = document.getElementById('eln-dropdown');
         const elBtn          = document.getElementById('action-btn');
+        const RUN_BTN_TITLE  = elBtn.title;
         const elCompileBtn   = document.getElementById('compile-btn');
         const elSimBtn       = document.getElementById('sim-btn');
         const elError        = document.getElementById('error-msg');
@@ -1084,6 +1086,7 @@
                 elStepsInput.disabled = true;
                 elSeedInput.disabled  = true;
                 elBtn.textContent   = '■ STOP';
+                elBtn.title         = 'Stop the running experiment';
                 elBtn.className     = 'action-btn btn-stop';
                 elBtn.disabled      = false;
                 elCompileBtn.disabled = true;
@@ -1102,6 +1105,7 @@
                 elStepsInput.disabled = false;
                 elSeedInput.disabled  = false;
                 elBtn.textContent   = '▶ START';
+                elBtn.title         = RUN_BTN_TITLE;
                 elBtn.className     = 'action-btn btn-start';
                 elBtn.disabled      = (elSelect.value === '');
                 elCompileBtn.disabled = (elSelect.value === '');
