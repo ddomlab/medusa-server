@@ -12,14 +12,14 @@ managed_directories:
 
 
 control:
-  # Path to a plain-text file containing the python executable to use.
-  # Edit this file over SSH to change interpreters without restarting the server.
-  python_exe_config: ~/MEDUSA/python_exe.txt
+  # Python executable used to launch the experiment runner. If unset, defaults
+  # to <workdir>/.venv/bin/python.
+  # python_exe: ~/miniconda3/envs/medusa-dev/bin/python
 
   # MEDUSA runner working directory (contains programs/, graphs/, config/, logs/).
   # Passed to the runner as MEDUSA_WORKDIR; the runner is launched as
   # `python -m medusa_runner`, so the medusa-runner package must be installed
-  # in the interpreter named by python_exe_config.
+  # in the interpreter named by python_exe.
   workdir: ~/MEDUSA
 
   # Directory that holds experiment program YAML files
@@ -30,6 +30,13 @@ control:
 
   # stderr from the experiment process (useful for diagnosing crashes)
   stderr_log: /tmp/medusa_experiment.err
+
+  # Machine graph directory and the runner's record of which graph the device
+  # last ran live with (any program). Used by GET /control/graph-check and by POST /control/start,
+  # which refuses (409, reason=graph_changed) unless the caller sends
+  # ack_graph. Both default to the paths shown, relative to workdir.
+  # graphs_dir: ~/MEDUSA/graphs
+  # graph_history_file: ~/MEDUSA/config/graph_history.json
 
   # JSON file the experiment side may write with live pump/valve port state,
   # served at GET /control/hardware (used by medusa-tui)
@@ -70,6 +77,9 @@ device_name: "MEDUSA"
 #   ELN_API_KEY: "your-key-here"
 # Falls back to the ELN_API_KEY environment variable if the file is missing.
 eln_api_key_path: "/home/medusa/MEDUSA/config/apikey.yaml"
+
+# ELN experiments endpoint. Defaults to the lab's ELN.
+# eln_url: "https://eln.ddomlab.org/api/v2/experiments"
 
 # Home URL - where the logo links to
 # Set this to your main server's index page

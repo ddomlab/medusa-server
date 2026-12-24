@@ -13,7 +13,16 @@ _STEP_RANGE_RE = re.compile(r"\d+([:-]\d*)?|[:-]\d+")
 
 
 class ClientError(Exception):
-    """Raised for connection failures or non-2xx responses."""
+    """Raised for connection failures or non-2xx responses.
+
+    `payload` carries the decoded JSON error body when there was one, so
+    callers can react to structured refusals (e.g. the graph-change guard on
+    /control/start) rather than only showing the message.
+    """
+
+    def __init__(self, message: str, payload: dict | None = None):
+        super().__init__(message)
+        self.payload = payload or {}
 
 
 class MedusaClient:
@@ -23,7 +32,7 @@ class MedusaClient:
 
     # ------------------------------------------------------------- internals
 
-    def _request(self, method: str, path: str, body: dict | None = None) -> dict:
+    def _request(self, method: str, path: str, body: dict | None = None, timeout: float | None = None):
         url = self.base_url + path
         data = None
         headers = {"Accept": "application/json"}
@@ -32,15 +41,16 @@ class MedusaClient:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
                 return json.loads(resp.read().decode() or "{}")
         except urllib.error.HTTPError as e:
+            payload = None
             try:
                 payload = json.loads(e.read().decode())
                 msg = payload.get("error") or payload.get("status") or str(e)
             except Exception:
                 msg = f"HTTP {e.code}"
-            raise ClientError(msg) from e
+            raise ClientError(msg, payload) from e
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             reason = getattr(e, "reason", e)
             raise ClientError(f"server unreachable ({reason})") from e
@@ -52,14 +62,31 @@ class MedusaClient:
     def status(self) -> dict:
         return self._request("GET", "/control/status")
 
-    def start(self, yaml_file: str, eln_id: int | None = None,
-              steps: list[str] | None = None) -> dict:
+    def start(
+        self,
+        yaml_file: str,
+        eln_id: int | None = None,
+        steps: list[str] | None = None,
+        ack_graph: bool = False,
+    ) -> dict:
+        """Launch an experiment.
+
+        The server refuses with HTTP 409 (`reason: graph_changed`) when the
+        program is about to run against a different machine graph than the
+        device's last live run; re-call with ack_graph=True to confirm.
+        """
         body: dict = {"yaml_file": yaml_file}
         if eln_id is not None:
             body["eln_id"] = eln_id
         if steps:
             body["steps"] = steps
+        if ack_graph:
+            body["ack_graph"] = True
         return self._request("POST", "/control/start", body)
+
+    def graph_check(self, yaml_file: str) -> dict:
+        """Last-used-graph comparison for a program, without launching it."""
+        return self._request("GET", f"/control/graph-check?yaml_file={urllib.parse.quote(yaml_file)}")
 
     def stop(self) -> dict:
         return self._request("POST", "/control/stop", {})
@@ -78,6 +105,21 @@ class MedusaClient:
 
     def compiled(self) -> dict:
         return self._request("GET", "/control/compiled")
+
+    # ------------------------------------------------------------------- ELN
+
+    # These wait on the ELN behind the server, so they get longer than the
+    # polling timeout.
+
+    def eln_experiments(self, query: str = "") -> list[dict]:
+        """ELN experiments matching a search, or the most recent ones."""
+        path = "/eln/experiments" + (f"?q={urllib.parse.quote(query)}" if query else "")
+        data = self._request("GET", path, timeout=15)
+        return data if isinstance(data, list) else data.get("results", [])
+
+    def eln_import(self, exp_id: int) -> dict:
+        """Save an experiment's program and graph on the server; `yaml_file` is the program."""
+        return self._request("POST", f"/eln/experiments/{exp_id}/import", {}, timeout=60)
 
     # ----------------------------------------------------------------- files
 

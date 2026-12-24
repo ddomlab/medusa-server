@@ -442,6 +442,135 @@
             display: none;
         }
 
+        /* Graph note under the launch row */
+        .graph-note {
+            margin-top: 0.75rem;
+            padding: 0.5rem 0.75rem;
+            border: 2px solid #777;
+            background: #f4f4f4;
+            font-size: 0.75rem;
+            color: #333;
+            display: none;
+        }
+
+        .graph-note.visible { display: block; }
+
+        .graph-note.warn {
+            border-color: #f0a500;
+            background: #fff8e1;
+            color: #7a5400;
+            font-weight: 700;
+        }
+
+        /* Graph-change confirmation modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-overlay.visible { display: flex; }
+
+        .modal {
+            background: #fff;
+            border: 3px solid #000;
+            box-shadow: 6px 6px 0 #000;
+            max-width: 40rem;
+            width: calc(100% - 3rem);
+        }
+
+        .modal-header {
+            background: #f0a500;
+            color: #000;
+            padding: 0.75rem 1rem;
+            border-bottom: 3px solid #000;
+            font-weight: 700;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .modal-body {
+            padding: 1rem;
+            font-size: 0.8rem;
+            line-height: 1.5;
+        }
+
+        .modal-message { margin-bottom: 0.875rem; }
+
+        .modal-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.75rem;
+            margin-bottom: 0.875rem;
+        }
+
+        .modal-table th,
+        .modal-table td {
+            border: 2px solid #000;
+            padding: 0.375rem 0.5rem;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        .modal-table th {
+            background: #111;
+            color: #fff;
+            width: 8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .modal-hash { color: #555; }
+
+        .modal-actions {
+            display: flex;
+            gap: 0.75rem;
+            justify-content: flex-end;
+        }
+
+        /* Import-from-ELN modal */
+        .import-header {
+            background: #000;
+            color: #fff;
+        }
+
+        .import-list {
+            height: 16rem;
+            overflow-y: auto;
+            border: 2px solid #333;
+            margin: 0.75rem 0;
+        }
+
+        .import-item {
+            display: block;
+            width: 100%;
+            padding: 0.5rem 0.75rem;
+            background: #fff;
+            border: none;
+            border-bottom: 1px solid #eee;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.75rem;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .import-item:not(:disabled):hover,
+        .import-item:focus-visible {
+            background: #f0f0f0;
+        }
+
+        .import-item:disabled {
+            color: #888;
+            cursor: not-allowed;
+        }
+
+        .import-error { margin: 0 0 0.75rem; }
+
         /* Manual intervention banner */
         .intervention-banner {
             display: none;
@@ -680,7 +809,7 @@
             </h1>
             <div class="header-status">
                 <div class="status-indicator"></div>
-                <span>ONLINE</span>
+                <span id="online-label">ONLINE</span>
             </div>
         </div>
 
@@ -706,13 +835,17 @@
             </div>
             <div class="sidebar-section">
                 <div class="sidebar-title">External Tools</div>
-                <a href="https://eln.ddomlab.org:5000/pth/dashboard" target="_blank" class="nav-button">
+                <a href="https://pth.ddomlab.org/pth/dashboard" target="_blank" class="nav-button">
                     <span class="nav-icon">🌡️</span>
                     <span>PTH Sensor</span>
                 </a>
                 <a href="/camera" class="nav-button">
                     <span class="nav-icon">📷</span>
                     <span>Camera</span>
+                </a>
+                <a href="/camera-live" class="nav-button">
+                    <span class="nav-icon">🎥</span>
+                    <span>Camera Live</span>
                 </a>
             </div>
         </aside>
@@ -762,11 +895,14 @@
                             <select class="program-select" id="program-select">
                                 <option value="">Loading programs…</option>
                             </select>
-                            <button class="action-btn btn-start" id="action-btn" disabled>▶ START</button>
+                            <button class="action-btn btn-preview" id="import-btn"
+                                    title="Import from ELN: Copies the program and machine graph attached to an ELN experiment onto this device and selects the program.">⇩ IMPORT FROM ELN</button>
+                            <button class="action-btn btn-start" id="action-btn" disabled
+                                    title="Run: Compiles the YAML file and begins executing each transfer step on real hardware.">▶ START</button>
                             <button class="action-btn btn-preview" id="compile-btn" disabled
-                                    title="Dry-run: compile and log every step without touching hardware">⚙ COMPILE</button>
+                                    title="Compile: Reads the YAML file and compiles stages and treatments into a list of individual actions for review. Requires no medusa.sim package and runs quickly, but does not catch overflow errors.">⚙ COMPILE</button>
                             <button class="action-btn btn-preview" id="sim-btn" disabled
-                                    title="Run against the Medusa simulation environment">▷ SIMULATE</button>
+                                    title="Simulate: First compiles the experiment, then calls medusa.sim to individually check each step for errors. Catches overflow errors, &#39;impossible transfers,&#39; and some configuration errors.">▷ SIMULATE</button>
                         </div>
                         <div class="launch-row launch-options">
                             <div class="eln-label">
@@ -790,6 +926,8 @@
                                        title="Seed for the run's random ordering; recorded in the compiled YAML header">
                             </div>
                         </div>
+                        <div class="graph-note" id="import-note"></div>
+                        <div class="graph-note" id="graph-note"></div>
                         <div class="error-msg" id="error-msg"></div>
                     </div>
                 </div>
@@ -823,6 +961,42 @@
         </main>
     </div>
 
+    <!-- Graph-change confirmation -->
+    <div class="modal-overlay" id="graph-modal">
+        <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="graph-modal-title">
+            <div class="modal-header" id="graph-modal-title">⚠ Different Machine Graph</div>
+            <div class="modal-body">
+                <div class="modal-message" id="graph-modal-message"></div>
+                <table class="modal-table">
+                    <tr><th>Program</th><td id="graph-modal-program"></td></tr>
+                    <tr><th>Last live run</th><td id="graph-modal-prev"></td></tr>
+                    <tr><th>Now</th><td id="graph-modal-now"></td></tr>
+                </table>
+                <div class="modal-actions">
+                    <button class="action-btn" id="graph-modal-cancel">Cancel</button>
+                    <button class="action-btn btn-start" id="graph-modal-confirm">Start Anyway</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import from ELN -->
+    <div class="modal-overlay" id="import-modal">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+            <div class="modal-header import-header" id="import-modal-title">⇩ Import from ELN</div>
+            <div class="modal-body">
+                <div class="modal-message">Select an experiment with a program (.yaml) and a machine graph (.json) attached.</div>
+                <input type="text" class="eln-input" id="import-search" aria-label="Search ELN experiments"
+                       placeholder="search by title, or enter an ID" autocomplete="off">
+                <div class="import-list" id="import-list"></div>
+                <div class="error-msg import-error" id="import-error"></div>
+                <div class="modal-actions">
+                    <button class="action-btn btn-preview" id="import-cancel">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
     (() => {
         const elDot          = document.getElementById('stat-dot');
@@ -835,6 +1009,7 @@
         const elSeedInput    = document.getElementById('seed-input');
         const elElnDropdown  = document.getElementById('eln-dropdown');
         const elBtn          = document.getElementById('action-btn');
+        const RUN_BTN_TITLE  = elBtn.title;
         const elCompileBtn   = document.getElementById('compile-btn');
         const elSimBtn       = document.getElementById('sim-btn');
         const elError        = document.getElementById('error-msg');
@@ -849,6 +1024,22 @@
         const elStepsHeader  = document.getElementById('steps-header');
         const elStepsList    = document.getElementById('steps-list');
         const elConnList     = document.getElementById('conn-list');
+        const elGraphNote    = document.getElementById('graph-note');
+        const elGraphModal   = document.getElementById('graph-modal');
+        const elGraphMsg     = document.getElementById('graph-modal-message');
+        const elGraphProgram = document.getElementById('graph-modal-program');
+        const elGraphPrev    = document.getElementById('graph-modal-prev');
+        const elGraphNow     = document.getElementById('graph-modal-now');
+        const elGraphCancel  = document.getElementById('graph-modal-cancel');
+        const elGraphConfirm = document.getElementById('graph-modal-confirm');
+
+        const elImportBtn    = document.getElementById('import-btn');
+        const elImportNote   = document.getElementById('import-note');
+        const elImportModal  = document.getElementById('import-modal');
+        const elImportSearch = document.getElementById('import-search');
+        const elImportList   = document.getElementById('import-list');
+        const elImportError  = document.getElementById('import-error');
+        const elImportCancel = document.getElementById('import-cancel');
 
         let state = { running: false, pid: null, started_at: null, intervention: null };
         let elapsedTimer = null;
@@ -865,6 +1056,78 @@
 
         function clearError() {
             elError.style.display = 'none';
+        }
+
+        // ── last-used graph ─────────────────────────────────────────────────
+        // The runner records which machine graph the device last ran live with
+        // (any program), plus a hash of that graph's contents.
+        // /control/graph-check compares the selected program's graph to it,
+        // so a swapped graph file — or an edit to the same file — is visible
+        // before anything touches hardware.
+
+        function shortHash(h) {
+            return h ? h.replace(/^sha256:/, '').slice(0, 8) : '—';
+        }
+
+        function describeGraph(layout, hash, when) {
+            const parts = [layout || '(none)', shortHash(hash)];
+            if (when) parts.push(when.replace('T', ' ').replace('+00:00', ' UTC'));
+            return parts.join('  ·  ');
+        }
+
+        async function refreshGraphNote() {
+            const yaml_file = elSelect.value;
+            if (!yaml_file) {
+                elGraphNote.className = 'graph-note';
+                return;
+            }
+            let d;
+            try {
+                const r = await fetch('/control/graph-check?yaml_file=' + encodeURIComponent(yaml_file));
+                d = await r.json();
+                if (!r.ok) throw new Error();
+            } catch (e) {
+                elGraphNote.className = 'graph-note';
+                return;
+            }
+            elGraphNote.className = 'graph-note visible' + (d.changed ? ' warn' : '');
+            if (d.changed) {
+                elGraphNote.textContent = '⚠ ' + d.message;
+            } else if (d.status === 'ok') {
+                elGraphNote.textContent = '⬡ Graph ' + describeGraph(d.graph_layout, d.graph_hash)
+                    + '  — same as last live run';
+            } else if (d.status === 'new') {
+                elGraphNote.textContent = '⬡ Graph ' + describeGraph(d.graph_layout, d.graph_hash)
+                    + '  — no previous run recorded';
+            } else {
+                elGraphNote.textContent = '⬡ ' + d.message;
+            }
+        }
+
+        function confirmGraphChange(check) {
+            const prev = check.previous || {};
+            elGraphMsg.textContent = check.message || 'This program is set to use a different machine graph than the last live run on this device.';
+            elGraphProgram.textContent = check.program;
+            elGraphPrev.textContent = describeGraph(prev.graph_layout, prev.graph_hash, prev.last_used)
+                + (prev.program ? '  ·  ' + prev.program : '');
+            elGraphNow.textContent = describeGraph(check.graph_layout, check.graph_hash);
+            elGraphModal.classList.add('visible');
+
+            return new Promise((resolve) => {
+                function close(answer) {
+                    elGraphModal.classList.remove('visible');
+                    elGraphCancel.removeEventListener('click', onCancel);
+                    elGraphConfirm.removeEventListener('click', onConfirm);
+                    document.removeEventListener('keydown', onKey);
+                    resolve(answer);
+                }
+                const onCancel  = () => close(false);
+                const onConfirm = () => close(true);
+                const onKey     = (e) => { if (e.key === 'Escape') close(false); };
+                elGraphCancel.addEventListener('click', onCancel);
+                elGraphConfirm.addEventListener('click', onConfirm);
+                document.addEventListener('keydown', onKey);
+            });
         }
 
         function fmtElapsed(isoStart) {
@@ -904,10 +1167,12 @@
                 }
 
                 elSelect.disabled   = true;
+                elImportBtn.disabled = true;
                 elElnInput.disabled = true;
                 elStepsInput.disabled = true;
                 elSeedInput.disabled  = true;
                 elBtn.textContent   = '■ STOP';
+                elBtn.title         = 'Stop the running experiment';
                 elBtn.className     = 'action-btn btn-stop';
                 elBtn.disabled      = false;
                 elCompileBtn.disabled = true;
@@ -922,10 +1187,12 @@
                 clearInterval(elapsedTimer);
 
                 elSelect.disabled   = false;
+                elImportBtn.disabled = false;
                 elElnInput.disabled = false;
                 elStepsInput.disabled = false;
                 elSeedInput.disabled  = false;
                 elBtn.textContent   = '▶ START';
+                elBtn.title         = RUN_BTN_TITLE;
                 elBtn.className     = 'action-btn btn-start';
                 elBtn.disabled      = (elSelect.value === '');
                 elCompileBtn.disabled = (elSelect.value === '');
@@ -938,6 +1205,7 @@
             elLabel.textContent = msg;
             headerDot.style.background = '#f0a500';
             elSelect.disabled  = true;
+            elImportBtn.disabled = true;
             elElnInput.disabled = true;
             elStepsInput.disabled = true;
             elSeedInput.disabled  = true;
@@ -1175,19 +1443,22 @@
             elnItems = [];
         }
 
+        async function queryEln(query, signal) {
+            const url = query
+                ? `${ELN_EXPERIMENTS_URL}?q=${encodeURIComponent(query)}`
+                : ELN_EXPERIMENTS_URL;
+            const r = await fetch(url, { signal });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
+            return Array.isArray(data) ? data : (data.results ?? []);
+        }
+
         async function fetchElnExperiments(query) {
             if (elnAbortController) elnAbortController.abort();
             elnAbortController = new AbortController();
 
-            const url = query
-                ? `${ELN_EXPERIMENTS_URL}?q=${encodeURIComponent(query)}`
-                : ELN_EXPERIMENTS_URL;
-
             try {
-                const r = await fetch(url, { signal: elnAbortController.signal });
-                if (!r.ok) throw new Error(`HTTP ${r.status}`);
-                const data = await r.json();
-                renderElnDropdown(Array.isArray(data) ? data : (data.results ?? []));
+                renderElnDropdown(await queryEln(query, elnAbortController.signal));
             } catch (e) {
                 if (e.name !== 'AbortError') {
                     elElnDropdown.innerHTML = '<div class="eln-dropdown-empty">Failed to load experiments</div>';
@@ -1236,9 +1507,127 @@
             hideElnDropdown();
         });
 
+        // ── import from ELN ─────────────────────────────────────────────────
+        // The server picks the program and graph out of the experiment's
+        // attachments and saves them; this only chooses the experiment.
+
+        let importDebounceTimer = null;
+        let importAbortController = null;
+        let importBusy = false;
+
+        function showImportError(msg) {
+            elImportError.textContent = msg;
+            elImportError.style.display = msg ? 'block' : 'none';
+        }
+
+        function showImportMessage(msg) {
+            elImportList.innerHTML = `<div class="eln-dropdown-empty">${escapeHtml(msg)}</div>`;
+        }
+
+        function renderImportList(items, query) {
+            // An ID may not turn up in a text search, so always offer it directly.
+            if (isIntegerString(query)) {
+                const match = items.find(exp => String(exp.id) === query);
+                items = [match ?? { id: query, title: '(import by ID)' },
+                         ...items.filter(exp => exp !== match)];
+            }
+            if (!items.length) { showImportMessage('No matches'); return; }
+            elImportList.innerHTML = '';
+            for (const exp of items) {
+                const btn = document.createElement('button');
+                btn.className = 'import-item';
+                btn.textContent = `${exp.id} - ${exp.title ?? ''}`;
+                btn.addEventListener('click', () => importExperiment(exp.id));
+                elImportList.appendChild(btn);
+            }
+        }
+
+        async function searchImport() {
+            if (importAbortController) importAbortController.abort();
+            const controller = importAbortController = new AbortController();
+            const query = elImportSearch.value.trim();
+            showImportMessage('Loading experiments…');
+            try {
+                const items = await queryEln(query, controller.signal);
+                if (!controller.signal.aborted) renderImportList(items, query);
+            } catch (e) {
+                if (!controller.signal.aborted) showImportMessage('Failed to load experiments: ' + e.message);
+            }
+        }
+
+        function closeImport() {
+            if (importBusy) return;
+            clearTimeout(importDebounceTimer);
+            if (importAbortController) importAbortController.abort();
+            elImportModal.classList.remove('visible');
+            elImportBtn.focus();
+        }
+
+        function setImportBusy(busy) {
+            importBusy = busy;
+            elImportSearch.disabled = busy;
+            elImportCancel.disabled = busy;
+            elImportList.querySelectorAll('button').forEach(b => { b.disabled = busy; });
+        }
+
+        async function importExperiment(id) {
+            clearTimeout(importDebounceTimer);
+            if (importAbortController) importAbortController.abort();
+            showImportError('');
+            setImportBusy(true);
+            let d;
+            try {
+                const r = await fetch(`${ELN_EXPERIMENTS_URL}/${id}/import`, { method: 'POST' });
+                d = await r.json();
+                if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+            } catch (e) {
+                setImportBusy(false);
+                showImportError(`Experiment ${id}: ${e.message}`);
+                return;
+            }
+            await loadPrograms();
+            setImportBusy(false);
+            closeImport();
+            clearError();
+
+            elSelect.value = d.yaml_file;
+            if (elSelect.value !== d.yaml_file) {
+                elSelect.value = '';
+                showError(`Saved ${d.yaml_file}, but it is not in the program list. ` +
+                          'Check that managed_directories.programs and control.programs_dir match in config.yml.');
+            }
+            elSelect.dispatchEvent(new Event('change'));
+
+            let note = `⇩ Imported from ELN ${id}: ${d.source_yaml} → ${d.yaml_file}, ` +
+                `${d.source_graph} → ${d.graph_file}` + (d.graph_reused ? ' (already on this device)' : '');
+            if (d.missing_nodes.length) {
+                note = `⚠ The graph lacks nodes this program uses: ${d.missing_nodes.join(', ')}.  ${note}`;
+            }
+            elImportNote.textContent = note;
+            elImportNote.className = 'graph-note visible' + (d.missing_nodes.length ? ' warn' : '');
+        }
+
+        elImportBtn.addEventListener('click', () => {
+            showImportError('');
+            elImportSearch.value = '';
+            elImportModal.classList.add('visible');
+            elImportSearch.focus();
+            searchImport();
+        });
+        elImportSearch.addEventListener('input', () => {
+            clearTimeout(importDebounceTimer);
+            importDebounceTimer = setTimeout(searchImport, ELN_SEARCH_DEBOUNCE_MS);
+        });
+        elImportCancel.addEventListener('click', closeImport);
+        elImportModal.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeImport();
+        });
+
         // ── actions ──────────────────────────────────────────────────────────
 
         elSelect.addEventListener('change', () => {
+            elImportNote.className = 'graph-note';
+            refreshGraphNote();
             if (!state.running) {
                 elBtn.disabled        = (elSelect.value === '');
                 elCompileBtn.disabled = (elSelect.value === '');
@@ -1271,17 +1660,34 @@
                 if (isIntegerString(elnRaw)) body.eln_id = parseInt(elnRaw, 10);
                 if (stepsList) body.steps = stepsList;
                 if (seedRaw) body.seed = parseInt(seedRaw, 10);
-                const r = await fetch('/control/start', {
+                let r = await fetch('/control/start', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body)
                 });
-                const d = await r.json();
+                let d = await r.json();
+                // The server refuses the first attempt when the machine graph
+                // differs from the device's last live run; retry once
+                // with the user's explicit acknowledgement.
+                if (r.status === 409 && d.reason === 'graph_changed') {
+                    if (!await confirmGraphChange(d.graph_check)) {
+                        await pollStatus();   // restores the idle controls
+                        return;
+                    }
+                    body.ack_graph = true;
+                    r = await fetch('/control/start', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    });
+                    d = await r.json();
+                }
                 if (!r.ok) showError(d.error ?? 'Start failed');
             } catch (e) {
                 showError('Network error');
             }
             await pollStatus();
+            refreshGraphNote();
         }
 
         elBtn.addEventListener('click', async () => {
@@ -1329,6 +1735,9 @@
 
         // ── init ─────────────────────────────────────────────────────────────
 
+        fetch('/health').then(r => r.json()).then(d => {
+            if (d.test_mode) document.getElementById('online-label').textContent = 'TEST MODE — SIMULATED HARDWARE';
+        }).catch(() => {});
         pollStatus();
         pollLogs().then(pollHardware);
         loadPrograms();

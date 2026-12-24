@@ -1,0 +1,23 @@
+# Overfills a 10 mL vial: SIMULATE and START log an error.
+metadata:
+  name: Overflow
+  graph_layout: test_machine.json
+  transfer_order: replicate
+  pump_id: Pump
+  draw_speed: 4
+  dispense_speed: 4
+  clean_count: 0
+  rinse_volume: 1
+  rinse_source: rinse_solvent
+  rinse_speed: 4
+  flush_speed: 4
+  flush_volume: 1
+experiment:
+  - stage: Overfill
+    at: 0h
+    actions:
+      - action: transfer
+        source: Stock B
+        destination: Vial#1
+        volume_mL: 50
+treatments: []

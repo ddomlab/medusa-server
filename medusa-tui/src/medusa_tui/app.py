@@ -11,14 +11,13 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from .client import (ClientError, MedusaClient, current_step_from_logs,
-                     parse_step_ranges, ports_from_logs)
+from .client import ClientError, MedusaClient, current_step_from_logs, parse_step_ranges, ports_from_logs
 
 POLL_INTERVAL = 2.0
 MSG_TTL = 5.0
 
 # UI modes
-MAIN, PICK, ELN, CONFIRM_STOP, STEPS_IN = range(5)
+MAIN, PICK, ELN, CONFIRM_STOP, STEPS_IN, CONFIRM_GRAPH = range(6)
 
 # pages shown while in MAIN mode
 PAGE_STATUS, PAGE_STEPS, PAGE_CONN = range(3)
@@ -92,8 +91,14 @@ class Poller(threading.Thread):
 
     def snapshot(self):
         with self.lock:
-            return (self.status, list(self.log_lines), self.hardware,
-                    self.connections, self.compiled, self.error)
+            return (
+                self.status,
+                list(self.log_lines),
+                self.hardware,
+                self.connections,
+                self.compiled,
+                self.error,
+            )
 
 
 def _elapsed(started_at: str | None) -> str:
@@ -147,6 +152,7 @@ class Tui:
         self.eln_buf = ""
         self.steps_buf = ""
         self.pending_yaml = ""
+        self.graph_warning = ""
         self.has_colors = False
         self.page = PAGE_STEPS
         self.scroll = 0
@@ -185,7 +191,7 @@ class Tui:
         self.pick_top = 0
         self.mode = PICK
 
-    def do_start(self):
+    def do_start(self, ack_graph: bool = False):
         eln = int(self.eln_buf) if self.eln_buf else None
         steps = None
         if self.steps_buf.strip():
@@ -194,9 +200,15 @@ class Tui:
                 self.say("bad step range (use N, N:M, N:, or :M; - = :)")
                 return
         try:
-            r = self.client.start(self.pending_yaml, eln, steps)
+            r = self.client.start(self.pending_yaml, eln, steps, ack_graph=ack_graph)
             self.say(f"started pid {r.get('pid')}")
         except ClientError as e:
+            # The server refuses once when this program would run against a
+            # different (or edited) machine graph; ask before overriding.
+            if e.payload.get("reason") == "graph_changed":
+                self.graph_warning = str(e)
+                self.mode = CONFIRM_GRAPH
+                return
             self.say(f"start failed: {e}")
         self.mode = MAIN
 
@@ -257,7 +269,9 @@ class Tui:
         intervention = (status or {}).get("intervention")
         if intervention:
             note = intervention.get("message") if isinstance(intervention, dict) else str(intervention)
-            self.put(row, 0, f"! PAUSED: {note or 'intervention'} (c/0=continue)", self.col(C_WARN, bold | rev))
+            self.put(
+                row, 0, f"! PAUSED: {note or 'intervention'} (c/0=continue)", self.col(C_WARN, bold | rev)
+            )
             row += 1
         return row
 
@@ -267,6 +281,9 @@ class Tui:
         # transient message wins over the key hints
         if self.mode == CONFIRM_STOP:
             self.put(h - 1, 0, "stop experiment? y/0=yes n=no", self.col(C_ERR, bold | rev))
+        elif self.mode == CONFIRM_GRAPH:
+            self.put(h - 2, 0, f"! {self.graph_warning}", self.col(C_WARN, bold))
+            self.put(h - 1, 0, "graph differs — start anyway? y=yes n=no", self.col(C_WARN, bold | rev))
         elif self.msg and time.time() < self.msg_until:
             attr = self.col(C_ERR if "fail" in self.msg else C_OK, rev)
             self.put(h - 1, 0, self.msg, attr)
@@ -348,7 +365,7 @@ class Tui:
         start = max(0, min(desired, len(lines) - view))
         self.scroll += start - desired  # keep offset in range so j/k never drifts
 
-        for i, (text, attr) in enumerate(lines[start:start + view]):
+        for i, (text, attr) in enumerate(lines[start : start + view]):
             self.put(row + i, 0, text, attr)
 
     def draw_connections(self, row, h, w, conn, log_lines, hardware, comp):
@@ -378,24 +395,31 @@ class Tui:
             lines.append((f"- {dev.get('name')}:", self.col(C_ACCENT, curses.A_BOLD)))
             for p in dev.get("ports", []):
                 if active is not None and str(p.get("port")) == active:
-                    lines.append((f"| {p.get('port')}. {p.get('target')} <", self.col(C_OK, curses.A_BOLD | curses.A_REVERSE)))
+                    lines.append(
+                        (
+                            f"| {p.get('port')}. {p.get('target')} <",
+                            self.col(C_OK, curses.A_BOLD | curses.A_REVERSE),
+                        )
+                    )
                 else:
                     lines.append((f"| {p.get('port')}. {p.get('target')}", 0))
         view = h - 1 - row
         if view <= 0:
             return
         self.scroll = max(0, min(self.scroll, len(lines) - view))
-        for i, (text, attr) in enumerate(lines[self.scroll:self.scroll + view]):
+        for i, (text, attr) in enumerate(lines[self.scroll : self.scroll + view]):
             self.put(row + i, 0, text, attr)
 
     def draw_picker(self, h, w):
-        self.put(0, 0, "start: pick yaml (enter=ok esc=back)", self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE))
+        self.put(
+            0, 0, "start: pick yaml (enter=ok esc=back)", self.col(C_ACCENT, curses.A_BOLD | curses.A_REVERSE)
+        )
         view = h - 2
         if self.sel < self.pick_top:
             self.pick_top = self.sel
         elif self.sel >= self.pick_top + view:
             self.pick_top = self.sel - view + 1
-        for i, name in enumerate(self.files[self.pick_top:self.pick_top + view]):
+        for i, name in enumerate(self.files[self.pick_top : self.pick_top + view]):
             idx = self.pick_top + i
             attr = curses.A_REVERSE if idx == self.sel else 0
             self.put(1 + i, 0, name, attr)
@@ -419,7 +443,10 @@ class Tui:
         if self.mode == MAIN:
             if ch in (ord("q"), ord("Q")):
                 return False
-            if ch in (ord("s"), ord("/"),):
+            if ch in (
+                ord("s"),
+                ord("/"),
+            ):
                 self.open_picker()
             elif ch in (ord("x"), curses.KEY_END):
                 self.mode = CONFIRM_STOP
@@ -436,6 +463,12 @@ class Tui:
             if ch in (ord("y"), ord("Y"), ord("0")):
                 self.do_stop()
             else:
+                self.mode = MAIN
+        elif self.mode == CONFIRM_GRAPH:
+            if ch in (ord("y"), ord("Y")):
+                self.do_start(ack_graph=True)
+            else:
+                self.say("start cancelled (graph mismatch)")
                 self.mode = MAIN
         elif self.mode == PICK:
             if ch in (curses.KEY_UP, ord("k")):

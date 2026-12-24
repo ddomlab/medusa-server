@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEDUSA - Camera Live</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html, body {
+            height: 100%;
+        }
+
+        body {
+            font-family: 'Roboto Mono', monospace;
+            background: #fdfdfd;
+            color: #111;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        .header {
+            background: #fff;
+            border-bottom: 3px solid #000;
+            padding: 1.25rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .back-button {
+            background: #fff;
+            border: 2px solid #000;
+            padding: 0.5rem 1rem;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 3px 3px 0 #888;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            color: #111;
+            display: inline-block;
+        }
+
+        .back-button:hover {
+            box-shadow: 4px 4px 0 #666;
+            transform: translate(-1px, -1px);
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .stream-frame {
+            flex: 1;
+            border: none;
+            display: block;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-left">
+            <a href="/" class="back-button">← BACK</a>
+            <h1>
+                <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" style="width: 1.4rem; height: 1.4rem; vertical-align: middle; margin-right: 0.5rem;">
+                    <circle cx="50" cy="35" r="20"/>
+                    <path d="M30 55 Q20 80 15 95 M40 55 Q35 75 30 95 M50 55 L50 95 M60 55 Q65 75 70 95 M70 55 Q80 80 85 95"/>
+                </svg>
+                CAMERA LIVE
+            </h1>
+        </div>
+    </div>
+
+    <iframe class="stream-frame" src="http://picam:8889/cam/" title="Camera live stream" allow="autoplay"></iframe>
+</body>
+</html>

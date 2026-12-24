@@ -3,6 +3,7 @@ MEDUSA experiment process control blueprint.
 
 Endpoints:
   POST /control/start   {"yaml_file": "name.yaml"}  — launch experiment
+  GET  /control/graph-check?yaml_file=name.yaml      — last-used-graph comparison
   POST /control/stop                                 — stop running experiment
   GET  /control/status                               — check if running
   POST /control/command — append raw actions to the live-session command file
@@ -23,6 +24,8 @@ from pathlib import Path
 import yaml
 from flask import Blueprint, jsonify, request
 
+import graph_history
+
 logger = logging.getLogger(__name__)
 
 
@@ -34,9 +37,8 @@ def create_blueprint(config_path: str = "config.yml"):
 
     ctrl = config.get("control", {})
 
-    python_exe_config_file = Path(
-        ctrl.get("python_exe_config", "~/MEDUSA/python_exe.txt")
-    ).expanduser()
+    python_exe_config = ctrl.get("python_exe")
+    runner_cmd_config = ctrl.get("runner_cmd")  # replaces the whole command; used by --test
 
     # Runner working directory (contains programs/, graphs/, config/, logs/);
     # exported as MEDUSA_WORKDIR so `python -m medusa_runner` resolves its
@@ -50,22 +52,29 @@ def create_blueprint(config_path: str = "config.yml"):
     pid_file = Path(ctrl.get("pid_file", "/tmp/medusa_experiment.pid"))
     start_file = pid_file.with_suffix(".start")
     stderr_log = Path(ctrl.get("stderr_log", "/tmp/medusa_experiment.err"))
-    intervention_request = Path("/tmp/medusa_intervention.json")
-    intervention_ack = Path("/tmp/medusa_intervention.ack")
+    intervention_request = Path(ctrl.get("intervention_request", "/tmp/medusa_intervention.json"))
+    intervention_ack = Path(ctrl.get("intervention_ack", "/tmp/medusa_intervention.ack"))
     hardware_state = Path(ctrl.get("hardware_state", "/tmp/medusa_hardware.json"))
     compiled_yaml = Path(ctrl.get("compiled_yaml", "/tmp/medusa_compiled.yaml"))
     graph_file = Path(ctrl.get("graph_file", "/tmp/current_graph.json")).expanduser()
     command_file = Path(ctrl.get("command_file", "/tmp/medusa_live_commands.yaml"))
     await_state = Path(ctrl.get("await_state", "/tmp/medusa_await_state.json"))
 
+    # Written by the runner after every live run (see
+    # MEDUSA/src/medusa_runner/graph_history.py); read here to warn before launch.
+    graphs_dir = Path(ctrl.get("graphs_dir", workdir / "graphs")).expanduser()
+    graph_history_file = Path(
+        ctrl.get("graph_history_file", workdir / "config" / graph_history.HISTORY_FILENAME)
+    ).expanduser()
+
     # ------------------------------------------------------------------ helpers
 
-    def _python_exe() -> str:
-        if python_exe_config_file.exists():
-            exe = python_exe_config_file.read_text().strip()
-            if exe:
-                return exe
-        return str(Path("~/miniconda3/envs/medusa-dev/bin/python").expanduser())
+    def _runner_cmd() -> list[str]:
+        """Command that starts the runner; its arguments are appended."""
+        if runner_cmd_config:
+            return list(runner_cmd_config)
+        python_exe = python_exe_config or workdir / ".venv" / "bin" / "python"
+        return [str(Path(python_exe).expanduser()), "-m", "medusa_runner"]
 
     def _read_pid() -> int | None:
         try:
@@ -83,6 +92,37 @@ def create_blueprint(config_path: str = "config.yml"):
             return False
         except PermissionError:
             return True  # exists but not ours to signal
+
+    def _resolve_graph(yaml_path: Path, graph_override: str = "") -> tuple[str | None, Path | None]:
+        """Graph layout name and file path a program would run with.
+
+        Mirrors the runner: `metadata.graph_layout` unless overridden, resolved
+        inside the workdir's graphs/ directory, with a fallback to the bare
+        filename for legacy values like 'config/10Valve.json'.
+        """
+        graph_layout = graph_override or None
+        if graph_layout is None:
+            try:
+                cfg = yaml.safe_load(yaml_path.read_text()) or {}
+                graph_layout = (cfg.get("metadata") or {}).get("graph_layout")
+            except (OSError, yaml.YAMLError) as exc:
+                logger.warning(f"Could not read graph_layout from {yaml_path}: {exc}")
+                return None, None
+        if not graph_layout:
+            return None, None
+        candidate = graphs_dir / graph_layout
+        if not candidate.exists():
+            legacy = graphs_dir / Path(graph_layout).name
+            if legacy.exists():
+                return graph_layout, legacy
+        return graph_layout, candidate
+
+    def _graph_check(yaml_path: Path, graph_override: str = "") -> dict:
+        """Compare the graph a program is about to use with its last recorded one."""
+        graph_layout, graph_path = _resolve_graph(yaml_path, graph_override)
+        result = graph_history.check(graph_history_file, yaml_path.name, graph_layout, graph_path)
+        result["message"] = graph_history.describe(result)
+        return result
 
     def _reaper(proc: subprocess.Popen):
         """Daemon thread: reaps zombie and removes PID/start files when process exits."""
@@ -126,7 +166,9 @@ def create_blueprint(config_path: str = "config.yml"):
                 return jsonify({"error": "steps must be a non-empty list of ranges"}), 400
             for s in steps:
                 if not isinstance(s, str) or not re.fullmatch(r"\d+([:-]\d*)?|[:-]\d+", s):
-                    return jsonify({"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M; - = :)"}), 400
+                    return jsonify(
+                        {"error": f"invalid step range: {s!r} (use N, N:M, N:, or :M; - = :)"}
+                    ), 400
         if not isinstance(graph_override, str):
             return jsonify({"error": "graph_override must be a string"}), 400
 
@@ -138,8 +180,19 @@ def create_blueprint(config_path: str = "config.yml"):
         if not yaml_path.exists():
             return jsonify({"error": f"yaml file not found: {yaml_file}"}), 404
 
-        python_exe = _python_exe()
-        cmd = [python_exe, "-m", "medusa_runner", str(yaml_path), "--yes"]
+        # Guard against running a protocol against an unexpected machine graph.
+        # The user acknowledges once per launch by re-posting with ack_graph.
+        check = _graph_check(yaml_path, graph_override)
+        if check["changed"] and not data.get("ack_graph"):
+            return jsonify(
+                {
+                    "error": check["message"],
+                    "reason": "graph_changed",
+                    "graph_check": check,
+                }
+            ), 409
+
+        cmd = [*_runner_cmd(), str(yaml_path), "--yes"]
         if eln_id is not None:
             cmd.append(f"--eln={eln_id}")
         if steps is not None:
@@ -172,11 +225,34 @@ def create_blueprint(config_path: str = "config.yml"):
             threading.Thread(target=_reaper, args=(proc,), daemon=True).start()
 
             logger.info(f"Started experiment pid={proc.pid} yaml={yaml_file} mode={mode}")
-            return jsonify({"status": "started", "pid": proc.pid, "yaml_file": yaml_file, "started_at": now, "mode": mode})
+            return jsonify(
+                {
+                    "status": "started",
+                    "pid": proc.pid,
+                    "yaml_file": yaml_file,
+                    "started_at": now,
+                    "mode": mode,
+                    "graph_check": check,
+                }
+            )
 
         except Exception as exc:
             logger.error(f"Failed to start experiment: {exc}")
             return jsonify({"error": str(exc)}), 500
+
+    @bp.route("/graph-check", methods=["GET"])
+    def graph_check():
+        """Pre-flight: is this program about to use a different graph than last time?
+
+        Query params: yaml_file (required), graph_override (optional).
+        """
+        yaml_file = (request.args.get("yaml_file") or "").strip()
+        if not yaml_file:
+            return jsonify({"error": "yaml_file is required"}), 400
+        yaml_path = programs_dir / yaml_file
+        if not yaml_path.exists():
+            return jsonify({"error": f"yaml file not found: {yaml_file}"}), 404
+        return jsonify(_graph_check(yaml_path, (request.args.get("graph_override") or "").strip()))
 
     @bp.route("/stop", methods=["POST"])
     def stop_experiment():
@@ -242,8 +318,14 @@ def create_blueprint(config_path: str = "config.yml"):
         if not isinstance(actions, list) or not actions:
             return jsonify({"error": 'body must be an action, a list of actions, or {"actions": [...]}'}), 400
         for act in actions:
-            if not isinstance(act, dict) or not isinstance(act.get("action"), str) or not act["action"].strip():
-                return jsonify({"error": f"each entry must be a mapping with an 'action' name, got: {act!r}"}), 400
+            if (
+                not isinstance(act, dict)
+                or not isinstance(act.get("action"), str)
+                or not act["action"].strip()
+            ):
+                return jsonify(
+                    {"error": f"each entry must be a mapping with an 'action' name, got: {act!r}"}
+                ), 400
 
         if not _is_running(_read_pid()):
             return jsonify({"error": "no experiment running to receive commands"}), 409
@@ -304,14 +386,16 @@ def create_blueprint(config_path: str = "config.yml"):
                 awaiting_since = state.get("since")
             except (FileNotFoundError, json.JSONDecodeError):
                 pass
-        return jsonify({
-            "running": running,
-            "pid": pid if running else None,
-            "started_at": started_at,
-            "intervention": intervention,
-            "awaiting_command": awaiting_command,
-            "awaiting_since": awaiting_since,
-        })
+        return jsonify(
+            {
+                "running": running,
+                "pid": pid if running else None,
+                "started_at": started_at,
+                "intervention": intervention,
+                "awaiting_command": awaiting_command,
+                "awaiting_since": awaiting_since,
+            }
+        )
 
     @bp.route("/hardware", methods=["GET"])
     def hardware():
@@ -323,9 +407,7 @@ def create_blueprint(config_path: str = "config.yml"):
         """
         try:
             state = json.loads(hardware_state.read_text())
-            updated_at = datetime.fromtimestamp(
-                hardware_state.stat().st_mtime, tz=timezone.utc
-            ).isoformat()
+            updated_at = datetime.fromtimestamp(hardware_state.stat().st_mtime, tz=timezone.utc).isoformat()
             return jsonify({"available": True, "state": state, "updated_at": updated_at})
         except (FileNotFoundError, json.JSONDecodeError):
             return jsonify({"available": False, "state": None, "updated_at": None})
@@ -348,7 +430,9 @@ def create_blueprint(config_path: str = "config.yml"):
         out = [
             {
                 "name": name,
-                "ports": [{"port": p, "target": t} for p, t in sorted(ports.items(), key=lambda kv: str(kv[0]))],
+                "ports": [
+                    {"port": p, "target": t} for p, t in sorted(ports.items(), key=lambda kv: str(kv[0]))
+                ],
             }
             for name, ports in sorted(devices.items())
         ]
@@ -367,8 +451,7 @@ def create_blueprint(config_path: str = "config.yml"):
         except (FileNotFoundError, json.JSONDecodeError):
             return jsonify({"available": False, "vessels": []})
         vessels = sorted(
-            n["name"] for n in graph.get("nodes", [])
-            if n.get("type") == "Vessel" and n.get("name")
+            n["name"] for n in graph.get("nodes", []) if n.get("type") == "Vessel" and n.get("name")
         )
         return jsonify({"available": True, "vessels": vessels})
 
@@ -384,21 +467,25 @@ def create_blueprint(config_path: str = "config.yml"):
         steps = []
         for stage in data.get("stages") or []:
             for act in stage.get("actions") or []:
-                steps.append({
-                    "stage": stage.get("stage"),
-                    "at": stage.get("at"),
-                    "action": act.get("action"),
-                    "source": act.get("source"),
-                    "destination": act.get("destination"),
-                    "volume_mL": act.get("volume_mL"),
-                })
+                steps.append(
+                    {
+                        "stage": stage.get("stage"),
+                        "at": stage.get("at"),
+                        "action": act.get("action"),
+                        "source": act.get("source"),
+                        "destination": act.get("destination"),
+                        "volume_mL": act.get("volume_mL"),
+                    }
+                )
         meta = data.get("metadata") or {}
-        return jsonify({
-            "available": True,
-            "name": meta.get("name"),
-            "total_steps": meta.get("total_steps", len(steps)),
-            "steps": steps,
-        })
+        return jsonify(
+            {
+                "available": True,
+                "name": meta.get("name"),
+                "total_steps": meta.get("total_steps", len(steps)),
+                "steps": steps,
+            }
+        )
 
     @bp.route("/logs", methods=["GET"])
     def experiment_logs():
