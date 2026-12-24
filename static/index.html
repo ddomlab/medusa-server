@@ -533,6 +533,44 @@
             justify-content: flex-end;
         }
 
+        /* Import-from-ELN modal */
+        .import-header {
+            background: #000;
+            color: #fff;
+        }
+
+        .import-list {
+            height: 16rem;
+            overflow-y: auto;
+            border: 2px solid #333;
+            margin: 0.75rem 0;
+        }
+
+        .import-item {
+            display: block;
+            width: 100%;
+            padding: 0.5rem 0.75rem;
+            background: #fff;
+            border: none;
+            border-bottom: 1px solid #eee;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 0.75rem;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .import-item:not(:disabled):hover,
+        .import-item:focus-visible {
+            background: #f0f0f0;
+        }
+
+        .import-item:disabled {
+            color: #888;
+            cursor: not-allowed;
+        }
+
+        .import-error { margin: 0 0 0.75rem; }
+
         /* Manual intervention banner */
         .intervention-banner {
             display: none;
@@ -771,7 +809,7 @@
             </h1>
             <div class="header-status">
                 <div class="status-indicator"></div>
-                <span>ONLINE</span>
+                <span id="online-label">ONLINE</span>
             </div>
         </div>
 
@@ -857,6 +895,8 @@
                             <select class="program-select" id="program-select">
                                 <option value="">Loading programs…</option>
                             </select>
+                            <button class="action-btn btn-preview" id="import-btn"
+                                    title="Import from ELN: Copies the program and machine graph attached to an ELN experiment onto this device and selects the program.">⇩ IMPORT FROM ELN</button>
                             <button class="action-btn btn-start" id="action-btn" disabled
                                     title="Run: Compiles the YAML file and begins executing each transfer step on real hardware.">▶ START</button>
                             <button class="action-btn btn-preview" id="compile-btn" disabled
@@ -886,6 +926,7 @@
                                        title="Seed for the run's random ordering; recorded in the compiled YAML header">
                             </div>
                         </div>
+                        <div class="graph-note" id="import-note"></div>
                         <div class="graph-note" id="graph-note"></div>
                         <div class="error-msg" id="error-msg"></div>
                     </div>
@@ -918,6 +959,42 @@
 
             </div>
         </main>
+    </div>
+
+    <!-- Graph-change confirmation -->
+    <div class="modal-overlay" id="graph-modal">
+        <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="graph-modal-title">
+            <div class="modal-header" id="graph-modal-title">⚠ Different Machine Graph</div>
+            <div class="modal-body">
+                <div class="modal-message" id="graph-modal-message"></div>
+                <table class="modal-table">
+                    <tr><th>Program</th><td id="graph-modal-program"></td></tr>
+                    <tr><th>Last live run</th><td id="graph-modal-prev"></td></tr>
+                    <tr><th>Now</th><td id="graph-modal-now"></td></tr>
+                </table>
+                <div class="modal-actions">
+                    <button class="action-btn" id="graph-modal-cancel">Cancel</button>
+                    <button class="action-btn btn-start" id="graph-modal-confirm">Start Anyway</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import from ELN -->
+    <div class="modal-overlay" id="import-modal">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+            <div class="modal-header import-header" id="import-modal-title">⇩ Import from ELN</div>
+            <div class="modal-body">
+                <div class="modal-message">Select an experiment with a program (.yaml) and a machine graph (.json) attached.</div>
+                <input type="text" class="eln-input" id="import-search" aria-label="Search ELN experiments"
+                       placeholder="search by title, or enter an ID" autocomplete="off">
+                <div class="import-list" id="import-list"></div>
+                <div class="error-msg import-error" id="import-error"></div>
+                <div class="modal-actions">
+                    <button class="action-btn btn-preview" id="import-cancel">Cancel</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -955,6 +1032,14 @@
         const elGraphNow     = document.getElementById('graph-modal-now');
         const elGraphCancel  = document.getElementById('graph-modal-cancel');
         const elGraphConfirm = document.getElementById('graph-modal-confirm');
+
+        const elImportBtn    = document.getElementById('import-btn');
+        const elImportNote   = document.getElementById('import-note');
+        const elImportModal  = document.getElementById('import-modal');
+        const elImportSearch = document.getElementById('import-search');
+        const elImportList   = document.getElementById('import-list');
+        const elImportError  = document.getElementById('import-error');
+        const elImportCancel = document.getElementById('import-cancel');
 
         let state = { running: false, pid: null, started_at: null, intervention: null };
         let elapsedTimer = null;
@@ -1082,6 +1167,7 @@
                 }
 
                 elSelect.disabled   = true;
+                elImportBtn.disabled = true;
                 elElnInput.disabled = true;
                 elStepsInput.disabled = true;
                 elSeedInput.disabled  = true;
@@ -1101,6 +1187,7 @@
                 clearInterval(elapsedTimer);
 
                 elSelect.disabled   = false;
+                elImportBtn.disabled = false;
                 elElnInput.disabled = false;
                 elStepsInput.disabled = false;
                 elSeedInput.disabled  = false;
@@ -1118,6 +1205,7 @@
             elLabel.textContent = msg;
             headerDot.style.background = '#f0a500';
             elSelect.disabled  = true;
+            elImportBtn.disabled = true;
             elElnInput.disabled = true;
             elStepsInput.disabled = true;
             elSeedInput.disabled  = true;
@@ -1355,19 +1443,22 @@
             elnItems = [];
         }
 
+        async function queryEln(query, signal) {
+            const url = query
+                ? `${ELN_EXPERIMENTS_URL}?q=${encodeURIComponent(query)}`
+                : ELN_EXPERIMENTS_URL;
+            const r = await fetch(url, { signal });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
+            return Array.isArray(data) ? data : (data.results ?? []);
+        }
+
         async function fetchElnExperiments(query) {
             if (elnAbortController) elnAbortController.abort();
             elnAbortController = new AbortController();
 
-            const url = query
-                ? `${ELN_EXPERIMENTS_URL}?q=${encodeURIComponent(query)}`
-                : ELN_EXPERIMENTS_URL;
-
             try {
-                const r = await fetch(url, { signal: elnAbortController.signal });
-                if (!r.ok) throw new Error(`HTTP ${r.status}`);
-                const data = await r.json();
-                renderElnDropdown(Array.isArray(data) ? data : (data.results ?? []));
+                renderElnDropdown(await queryEln(query, elnAbortController.signal));
             } catch (e) {
                 if (e.name !== 'AbortError') {
                     elElnDropdown.innerHTML = '<div class="eln-dropdown-empty">Failed to load experiments</div>';
@@ -1416,9 +1507,126 @@
             hideElnDropdown();
         });
 
+        // ── import from ELN ─────────────────────────────────────────────────
+        // The server picks the program and graph out of the experiment's
+        // attachments and saves them; this only chooses the experiment.
+
+        let importDebounceTimer = null;
+        let importAbortController = null;
+        let importBusy = false;
+
+        function showImportError(msg) {
+            elImportError.textContent = msg;
+            elImportError.style.display = msg ? 'block' : 'none';
+        }
+
+        function showImportMessage(msg) {
+            elImportList.innerHTML = `<div class="eln-dropdown-empty">${escapeHtml(msg)}</div>`;
+        }
+
+        function renderImportList(items, query) {
+            // An ID may not turn up in a text search, so always offer it directly.
+            if (isIntegerString(query)) {
+                const match = items.find(exp => String(exp.id) === query);
+                items = [match ?? { id: query, title: '(import by ID)' },
+                         ...items.filter(exp => exp !== match)];
+            }
+            if (!items.length) { showImportMessage('No matches'); return; }
+            elImportList.innerHTML = '';
+            for (const exp of items) {
+                const btn = document.createElement('button');
+                btn.className = 'import-item';
+                btn.textContent = `${exp.id} - ${exp.title ?? ''}`;
+                btn.addEventListener('click', () => importExperiment(exp.id));
+                elImportList.appendChild(btn);
+            }
+        }
+
+        async function searchImport() {
+            if (importAbortController) importAbortController.abort();
+            const controller = importAbortController = new AbortController();
+            const query = elImportSearch.value.trim();
+            showImportMessage('Loading experiments…');
+            try {
+                const items = await queryEln(query, controller.signal);
+                if (!controller.signal.aborted) renderImportList(items, query);
+            } catch (e) {
+                if (!controller.signal.aborted) showImportMessage('Failed to load experiments: ' + e.message);
+            }
+        }
+
+        function closeImport() {
+            if (importBusy) return;
+            clearTimeout(importDebounceTimer);
+            if (importAbortController) importAbortController.abort();
+            elImportModal.classList.remove('visible');
+            elImportBtn.focus();
+        }
+
+        function setImportBusy(busy) {
+            importBusy = busy;
+            elImportSearch.disabled = busy;
+            elImportCancel.disabled = busy;
+            elImportList.querySelectorAll('button').forEach(b => { b.disabled = busy; });
+        }
+
+        async function importExperiment(id) {
+            clearTimeout(importDebounceTimer);
+            if (importAbortController) importAbortController.abort();
+            showImportError('');
+            setImportBusy(true);
+            let d;
+            try {
+                const r = await fetch(`${ELN_EXPERIMENTS_URL}/${id}/import`, { method: 'POST' });
+                d = await r.json();
+                if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+            } catch (e) {
+                setImportBusy(false);
+                showImportError(`Experiment ${id}: ${e.message}`);
+                return;
+            }
+            await loadPrograms();
+            setImportBusy(false);
+            closeImport();
+            clearError();
+
+            elSelect.value = d.yaml_file;
+            if (elSelect.value !== d.yaml_file) {
+                elSelect.value = '';
+                showError(`Saved ${d.yaml_file}, but it is not in the program list. ` +
+                          'Check that managed_directories.programs and control.programs_dir match in config.yml.');
+            }
+            elSelect.dispatchEvent(new Event('change'));
+
+            let note = `⇩ Imported from ELN ${id}: ${d.source_yaml} → ${d.yaml_file}, ` +
+                `${d.source_graph} → ${d.graph_file}` + (d.graph_reused ? ' (already on this device)' : '');
+            if (d.missing_nodes.length) {
+                note = `⚠ The graph lacks nodes this program uses: ${d.missing_nodes.join(', ')}.  ${note}`;
+            }
+            elImportNote.textContent = note;
+            elImportNote.className = 'graph-note visible' + (d.missing_nodes.length ? ' warn' : '');
+        }
+
+        elImportBtn.addEventListener('click', () => {
+            showImportError('');
+            elImportSearch.value = '';
+            elImportModal.classList.add('visible');
+            elImportSearch.focus();
+            searchImport();
+        });
+        elImportSearch.addEventListener('input', () => {
+            clearTimeout(importDebounceTimer);
+            importDebounceTimer = setTimeout(searchImport, ELN_SEARCH_DEBOUNCE_MS);
+        });
+        elImportCancel.addEventListener('click', closeImport);
+        elImportModal.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeImport();
+        });
+
         // ── actions ──────────────────────────────────────────────────────────
 
         elSelect.addEventListener('change', () => {
+            elImportNote.className = 'graph-note';
             refreshGraphNote();
             if (!state.running) {
                 elBtn.disabled        = (elSelect.value === '');
@@ -1527,6 +1735,9 @@
 
         // ── init ─────────────────────────────────────────────────────────────
 
+        fetch('/health').then(r => r.json()).then(d => {
+            if (d.test_mode) document.getElementById('online-label').textContent = 'TEST MODE — SIMULATED HARDWARE';
+        }).catch(() => {});
         pollStatus();
         pollLogs().then(pollHardware);
         loadPrograms();
@@ -1539,23 +1750,5 @@
         setInterval(pollConnections, 10000);
     })();
     </script>
-    <!-- Graph-change confirmation -->
-    <div class="modal-overlay" id="graph-modal">
-        <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="graph-modal-title">
-            <div class="modal-header" id="graph-modal-title">⚠ Different Machine Graph</div>
-            <div class="modal-body">
-                <div class="modal-message" id="graph-modal-message"></div>
-                <table class="modal-table">
-                    <tr><th>Program</th><td id="graph-modal-program"></td></tr>
-                    <tr><th>Last live run</th><td id="graph-modal-prev"></td></tr>
-                    <tr><th>Now</th><td id="graph-modal-now"></td></tr>
-                </table>
-                <div class="modal-actions">
-                    <button class="action-btn" id="graph-modal-cancel">Cancel</button>
-                    <button class="action-btn btn-start" id="graph-modal-confirm">Start Anyway</button>
-                </div>
-            </div>
-        </div>
-    </div>
 </body>
 </html>

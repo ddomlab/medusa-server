@@ -78,6 +78,9 @@ device_name: "MEDUSA"
 # Falls back to the ELN_API_KEY environment variable if the file is missing.
 eln_api_key_path: "/home/medusa/MEDUSA/config/apikey.yaml"
 
+# ELN experiments endpoint. Defaults to the lab's ELN.
+# eln_url: "https://eln.ddomlab.org/api/v2/experiments"
+
 # Home URL - where the logo links to
 # Set this to your main server's index page
 home_url: "/"

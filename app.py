@@ -1,7 +1,12 @@
 """
 MEDUSA Flask Application
 Main application entry point
+
+  python app.py                    serve using config.yml
+  python app.py --test [DIR]       serve a self-contained test setup (see sandbox/)
 """
+
+import argparse
 
 import yaml
 from pathlib import Path
@@ -24,8 +29,10 @@ logger = logging.getLogger(__name__)
 class MedusaApp:
     """Main MEDUSA Flask application"""
 
-    def __init__(self, config_path: str = "config.yml"):
+    def __init__(self, config_path: str = "config.yml", camera_blueprint=camera_bp, test_mode: bool = False):
         self.app = Flask(__name__)
+        self.camera_blueprint = camera_blueprint
+        self.test_mode = test_mode
         self.config_path = config_path
         self.managed_dirs = {}
 
@@ -56,7 +63,7 @@ class MedusaApp:
     def _register_blueprints(self):
         """Register all blueprints"""
         self.app.register_blueprint(file_mgmt_bp)
-        self.app.register_blueprint(camera_bp, url_prefix="/api/camera")
+        self.app.register_blueprint(self.camera_blueprint, url_prefix="/api/camera")
         self.app.register_blueprint(graph_editor_blueprint(config_path=self.config_path), url_prefix="/graph")
         self.app.register_blueprint(
             yaml_editor_blueprint(config_path=self.config_path), url_prefix="/program"
@@ -78,7 +85,13 @@ class MedusaApp:
 
         @self.app.route("/health", methods=["GET"])
         def health_check():
-            return jsonify({"status": "healthy", "managed_directories": list(self.managed_dirs.keys())})
+            return jsonify(
+                {
+                    "status": "healthy",
+                    "managed_directories": list(self.managed_dirs.keys()),
+                    "test_mode": self.test_mode,
+                }
+            )
 
         @self.app.route("/", methods=["GET"])
         def index():
@@ -111,10 +124,40 @@ class MedusaApp:
         self.app.run(host=self.host, port=self.port, debug=self.debug, threaded=True)
 
 
-# Module-level Flask app so WSGI servers can serve `app:app`.
-# Gunicorn must run from the repo root (config.yml is resolved relatively).
-medusa_app = MedusaApp()
-app = medusa_app.app
+def __getattr__(name: str):
+    """Build the Flask app when a WSGI server asks for `app:app`.
+
+    Gunicorn must run from the repo root (config.yml is resolved relatively).
+    Built on demand so that importing this module, as --test and the tests do,
+    doesn't need the paths in config.yml to exist.
+    """
+    if name in ("app", "medusa_app"):
+        medusa_app = MedusaApp()
+        globals().update(medusa_app=medusa_app, app=medusa_app.app)
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="MEDUSA server")
+    parser.add_argument(
+        "--test",
+        nargs="?",
+        const="",
+        metavar="DIR",
+        help="run with simulated hardware and a fake ELN and camera, ignoring config.yml; "
+        "files go to DIR and are kept, or to a temporary folder if DIR is omitted",
+    )
+    parser.add_argument("--port", type=int, default=5001, help="port for --test (default: 5001)")
+    args = parser.parse_args()
+
+    if args.test is None:
+        MedusaApp().run()
+    else:
+        import sandbox
+
+        sandbox.run(args.test or None, args.port)
+
 
 if __name__ == "__main__":
-    medusa_app.run()
+    main()

@@ -144,7 +144,59 @@ with `y` to confirm.
 Optional `control:` keys: `graphs_dir`, `graph_history_file` (defaults shown in
 `config-ex.yml`).
 
+## Import from ELN
+
+"Import from ELN" on the homepage copies the program and machine graph attached
+to an ELN experiment onto this device and selects the program. It calls
+`POST /eln/experiments/<id>/import` (`eln_blueprint.py`, `eln_import.py`):
+
+- **Program**: `instructions.yaml` if attached, otherwise the newest YAML with
+  `metadata`, `experiment` and `treatments` sections.
+- **Graph**: `graph.json` if attached, otherwise the newest JSON that is a valid
+  graph and has every node the program uses. An unusable `graph.json` is an
+  error rather than a reason to try other files.
+- Both are required; otherwise nothing is saved and the answer is **422**.
+- Files are saved as `eln<id>_<name>`, never overwriting a different file. If
+  the same graph is already in `graphs/`, that file is used instead. The saved
+  program's `graph_layout` points at the graph that was chosen.
+
+The ELN Experiment ID field is left alone, so a run isn't reported to the
+imported experiment unless you enter its ID.
+
 ## Testing
+
+### Test server
+
+```bash
+uv run python app.py --test                # fresh temporary folder, removed on exit
+uv run python app.py --test ~/medusa-test  # keep files between runs
+```
+
+Opens on http://127.0.0.1:5001 (`--port` to change). It ignores `config.yml`
+and touches nothing outside its folder, so it runs on any machine, including
+the lab machine during a real experiment:
+
+- **START, COMPILE and SIMULATE** launch the real runner from `../MEDUSA/.venv`
+  through `sandbox/runner.py`, which only allows simulated hardware. START
+  still behaves like a live run: stage timing, manual interventions, live
+  commands, graph-change warnings and ELN uploads. Without that repo the pages
+  still work, but these three buttons fail.
+- **ELN** is an in-memory fake with experiments 101-108 covering the import
+  cases. A run given one of those IDs uploads its results there.
+- **Camera** start/stop only toggles a flag.
+
+Example programs and graphs come from `sandbox/seed/`.
+
+### Automated tests
+
+```bash
+uv run --with pytest --with pytest-xdist --with-editable ./medusa-tui pytest -n 4   # about 40 s
+```
+
+They use the same setup. Tests that launch the runner are skipped without
+`../MEDUSA/.venv`.
+
+### By hand
 
 ```bash
 # Health check

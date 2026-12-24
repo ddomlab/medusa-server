@@ -38,6 +38,7 @@ def create_blueprint(config_path: str = "config.yml"):
     ctrl = config.get("control", {})
 
     python_exe_config = ctrl.get("python_exe")
+    runner_cmd_config = ctrl.get("runner_cmd")  # replaces the whole command; used by --test
 
     # Runner working directory (contains programs/, graphs/, config/, logs/);
     # exported as MEDUSA_WORKDIR so `python -m medusa_runner` resolves its
@@ -51,8 +52,8 @@ def create_blueprint(config_path: str = "config.yml"):
     pid_file = Path(ctrl.get("pid_file", "/tmp/medusa_experiment.pid"))
     start_file = pid_file.with_suffix(".start")
     stderr_log = Path(ctrl.get("stderr_log", "/tmp/medusa_experiment.err"))
-    intervention_request = Path("/tmp/medusa_intervention.json")
-    intervention_ack = Path("/tmp/medusa_intervention.ack")
+    intervention_request = Path(ctrl.get("intervention_request", "/tmp/medusa_intervention.json"))
+    intervention_ack = Path(ctrl.get("intervention_ack", "/tmp/medusa_intervention.ack"))
     hardware_state = Path(ctrl.get("hardware_state", "/tmp/medusa_hardware.json"))
     compiled_yaml = Path(ctrl.get("compiled_yaml", "/tmp/medusa_compiled.yaml"))
     graph_file = Path(ctrl.get("graph_file", "/tmp/current_graph.json")).expanduser()
@@ -68,10 +69,12 @@ def create_blueprint(config_path: str = "config.yml"):
 
     # ------------------------------------------------------------------ helpers
 
-    def _python_exe() -> str:
-        if python_exe_config:
-            return str(Path(python_exe_config).expanduser())
-        return str(workdir / ".venv" / "bin" / "python")
+    def _runner_cmd() -> list[str]:
+        """Command that starts the runner; its arguments are appended."""
+        if runner_cmd_config:
+            return list(runner_cmd_config)
+        python_exe = python_exe_config or workdir / ".venv" / "bin" / "python"
+        return [str(Path(python_exe).expanduser()), "-m", "medusa_runner"]
 
     def _read_pid() -> int | None:
         try:
@@ -189,8 +192,7 @@ def create_blueprint(config_path: str = "config.yml"):
                 }
             ), 409
 
-        python_exe = _python_exe()
-        cmd = [python_exe, "-m", "medusa_runner", str(yaml_path), "--yes"]
+        cmd = [*_runner_cmd(), str(yaml_path), "--yes"]
         if eln_id is not None:
             cmd.append(f"--eln={eln_id}")
         if steps is not None:

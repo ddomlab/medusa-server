@@ -1,0 +1,39 @@
+# A short run that completes without errors.
+metadata:
+  name: Quick transfer
+  graph_layout: test_machine.json
+  transfer_order: replicate
+  pump_id: Pump
+  draw_speed: 4
+  dispense_speed: 4
+  clean_count: 0
+  rinse_volume: 1
+  rinse_source: rinse_solvent
+  rinse_speed: 4
+  flush_speed: 4
+  flush_volume: 1
+experiment:
+  - stage: Prime
+    at: 0h
+    actions:
+      - action: transfer
+        source: rinse_solvent
+        destination: Waste Vessel
+        volume_mL: 1
+  - stage: Dose
+    at: 5s
+    actions:
+      - action: execute_treatment
+treatments:
+  - name: low
+    vials: ['Vial#1', 'Vial#2']
+    stages:
+      - stage: Dose
+        source: Stock B
+        volume: 0.5
+  - name: high
+    vials: ['Vial#3', 'Vial#4']
+    stages:
+      - stage: Dose
+        source: Stock B
+        volume: 1

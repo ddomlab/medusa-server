@@ -1,0 +1,20 @@
+# Launched by the Live Control page.
+metadata:
+  name: Live Control
+  graph_layout: test_machine.json
+  transfer_order: replicate
+  pump_id: Pump
+  draw_speed: 4
+  dispense_speed: 4
+  clean_count: 0
+  rinse_volume: 1
+  rinse_source: rinse_solvent
+  rinse_speed: 4
+  flush_speed: 4
+  flush_volume: 1
+experiment:
+  - stage: Await command
+    at: 0h
+    actions:
+      - action: await_command
+treatments: []
