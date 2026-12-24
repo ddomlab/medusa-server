@@ -32,7 +32,7 @@ class MedusaClient:
 
     # ------------------------------------------------------------- internals
 
-    def _request(self, method: str, path: str, body: dict | None = None) -> dict:
+    def _request(self, method: str, path: str, body: dict | None = None, timeout: float | None = None):
         url = self.base_url + path
         data = None
         headers = {"Accept": "application/json"}
@@ -41,7 +41,7 @@ class MedusaClient:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
                 return json.loads(resp.read().decode() or "{}")
         except urllib.error.HTTPError as e:
             payload = None
@@ -105,6 +105,21 @@ class MedusaClient:
 
     def compiled(self) -> dict:
         return self._request("GET", "/control/compiled")
+
+    # ------------------------------------------------------------------- ELN
+
+    # These wait on the ELN behind the server, so they get longer than the
+    # polling timeout.
+
+    def eln_experiments(self, query: str = "") -> list[dict]:
+        """ELN experiments matching a search, or the most recent ones."""
+        path = "/eln/experiments" + (f"?q={urllib.parse.quote(query)}" if query else "")
+        data = self._request("GET", path, timeout=15)
+        return data if isinstance(data, list) else data.get("results", [])
+
+    def eln_import(self, exp_id: int) -> dict:
+        """Save an experiment's program and graph on the server; `yaml_file` is the program."""
+        return self._request("POST", f"/eln/experiments/{exp_id}/import", {}, timeout=60)
 
     # ----------------------------------------------------------------- files
 

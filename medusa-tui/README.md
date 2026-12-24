@@ -35,15 +35,28 @@ medusa-tui-textual --url http://<server>:5000
 
 ## Keys
 
-| key | action |
-|-----|--------|
-| `tab` | cycle pages: status/logs → steps → connections |
-| `j`/`k` or arrows | scroll the steps/connections pages |
-| `s` | start: pick a task YAML, optionally enter an ELN id and a step filter |
-| `y` | confirm a start the server flagged as using a different machine graph |
-| `x` | stop the running experiment (asks `y/n`) |
-| `c` | continue past a pending intervention |
-| `q` | quit |
+| key | keypad | action |
+|-----|--------|--------|
+| `tab` | Tab | cycle pages: status/logs → steps → connections |
+| `j`/`k` | arrows | scroll the steps/connections pages |
+| `s` | `/` | start: pick a task YAML, optionally enter an ELN id and a step filter |
+| `y` | `0` (Textual only) | confirm a start the server flagged as using a different machine graph |
+| `x` | `*` or End | stop the running experiment (then `y` or `0` to confirm) |
+| `c` | `0` | continue past a pending intervention |
+| `q` | `4` | quit |
+
+The Textual variant also has:
+
+| key | keypad | action |
+|-----|--------|--------|
+| `i` | `+` | import a program and graph from the ELN, then start it |
+| | PgUp/PgDn | scroll a page (also works on the log) |
+| | Home | resume following the current step or the end of the log |
+
+Its screens need nothing but a numeric keypad with arrows, Enter and Esc:
+separate step ranges with `,` or `+` (`1-5,30-36`), and use Delete at the end of
+a field as Backspace. On the import screen, scroll the list or type an
+experiment ID; with a full keyboard you can also search by title.
 
 Everything refreshes automatically every 2 s.
 
@@ -51,6 +64,24 @@ If the selected program would run against a different machine graph than the
 device's last live run (of any program) — a different file, or the same file
 after it was edited — the server refuses the start (HTTP 409, `reason: graph_changed`) and the TUI shows the
 mismatch and waits for `y` before re-sending with `ack_graph`.
+
+## Keypad
+
+The Textual interface must stay fully usable from this 34-key keypad:
+
+- Digits `0`–`9`, and `00`
+- `+` `-` `*` `/` `=` `.` `,`
+- Enter, Esc, Tab, Clear, Insert, Delete
+- Home, End, Page Up, Page Down
+- Up, Down, Left, Right
+- Search, Calculator, Computer (top-left icon)
+
+There are no letters, Space, `:` or Backspace, so nothing may depend on them.
+Don't bind Search, Calculator, Computer or Clear either: the first three
+normally go to the desktop rather than the terminal, and what Clear sends
+hasn't been checked. `00` arrives as two presses of `0`.
+
+`tests/test_tui.py` in the repo root drives the interface with these keys only.
 
 ## Pages
 
