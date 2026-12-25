@@ -1,86 +1,74 @@
-# RENAME THIS TO config.yml and edit the values
+# Copy to <data folder>/config/server.yml and edit.
+#
+# The server looks for this file in: --config, then
+# $MEDUSA_WORKDIR/config/server.yml, then config.yml in the folder it starts from.
+# Everything except `python_exe` and `server_url` has a default.
+
 server:
   host: 0.0.0.0
   port: 5000
   debug: false
 
-managed_directories:
-  example: ./example
-  logs: /home/medusa/MEDUSA/logs
-  programs: /home/medusa/MEDUSA/programs
-  graphs: /home/medusa/MEDUSA/graphs
-
-
 control:
-  # Python executable used to launch the experiment runner. If unset, defaults
-  # to <workdir>/.venv/bin/python.
-  # python_exe: ~/miniconda3/envs/medusa-dev/bin/python
+  # Data folder: programs/, graphs/, logs/ and config/. Best kept outside the
+  # code. Passed to the runner as MEDUSA_WORKDIR.
+  # Default: $MEDUSA_WORKDIR, then ~/MEDUSA
+  workdir: ~/medusa-data
 
-  # MEDUSA runner working directory (contains programs/, graphs/, config/, logs/).
-  # Passed to the runner as MEDUSA_WORKDIR; the runner is launched as
-  # `python -m medusa_runner`, so the medusa-runner package must be installed
-  # in the interpreter named by python_exe.
-  workdir: ~/MEDUSA
+  # Python that has medusa-runner installed. Default: <workdir>/.venv/bin/python,
+  # which is only right if the data folder is also the runner's checkout.
+  python_exe: ~/MEDUSA/.venv/bin/python
 
-  # Directory that holds experiment program YAML files
-  programs_dir: ~/MEDUSA/programs
+  # Folders and files below default to these places in the data folder.
+  # programs_dir: ~/medusa-data/programs
+  # graphs_dir: ~/medusa-data/graphs
+  # graph_history_file: ~/medusa-data/config/graph_history.json
 
-  # PID file written on start, removed on exit
-  pid_file: /tmp/medusa_experiment.pid
+  # Files only the server uses.
+  # pid_file: /tmp/medusa_experiment.pid
+  # stderr_log: /tmp/medusa_experiment.err
+  # hardware_state: /tmp/medusa_hardware.json   # optional live pump/valve state, for medusa-tui
 
-  # stderr from the experiment process (useful for diagnosing crashes)
-  stderr_log: /tmp/medusa_experiment.err
+# The files the server and runner share are always in /tmp and can't be set here.
+# They are listed in settings.py.
 
-  # Machine graph directory and the runner's record of which graph the device
-  # last ran live with (any program). Used by GET /control/graph-check and by POST /control/start,
-  # which refuses (409, reason=graph_changed) unless the caller sends
-  # ack_graph. Both default to the paths shown, relative to workdir.
-  # graphs_dir: ~/MEDUSA/graphs
-  # graph_history_file: ~/MEDUSA/config/graph_history.json
+# Folders offered by the file API and the editors. Default: programs, graphs and
+# logs in the data folder. If set, list every folder you want.
+# managed_directories:
+#   programs: ~/medusa-data/programs
+#   graphs: ~/medusa-data/graphs
+#   logs: ~/medusa-data/logs
 
-  # JSON file the experiment side may write with live pump/valve port state,
-  # served at GET /control/hardware (used by medusa-tui)
-  hardware_state: /tmp/medusa_hardware.json
+# Lab services. The runner reads these three addresses too, but only from
+# <workdir>/config/server.yml. Defaults: the lab's own.
+# eln_url: https://eln.ddomlab.org/api/v2/experiments
+# pth_url: https://pth.ddomlab.org/pth/api/range
+# pth_dashboard_url: https://pth.ddomlab.org/pth/dashboard
 
-  # Compiled step-by-step experiment YAML written by the experiment runner,
-  # served flattened at GET /control/compiled (used by medusa-tui)
-  compiled_yaml: /tmp/medusa_compiled.yaml
+# YAML file with ELN_API_KEY: "your-key-here". Default: <workdir>/config/apikey.yaml.
+# Without the file, the ELN_API_KEY environment variable is used.
+# eln_api_key_path: ~/medusa-data/config/apikey.yaml
 
-  # Machine graph JSON (nodes/links), written by the experiment runner for the
-  # current run; volumetric port connections are served at
-  # GET /control/connections (used by medusa-tui)
-  graph_file: /tmp/current_graph.json
+# Camera. These are the defaults.
+# camera:
+#   ssh_host: picam@picam
+#   service: stream.service
+#   status_file: /home/picam/youtube-stream-dashboard/stream_status.json
+#   live_url: http://picam:8889/cam/
 
-  # Live-session command file: POST /control/command appends raw actions here
-  # for the runner's await_command polling loop. The path is the contract with
-  # the runner, which deletes the file when it enters the loop.
-  command_file: /tmp/medusa_live_commands.yaml
+# ---- Editors and live control (medusa-apps) ----
 
-  # Marker file the runner writes only while actually inside the
-  # await_command poll loop (removed on exit). Read by GET /control/status
-  # to report awaiting_command, distinguishing "process running" from
-  # "process running and awaiting live commands right now".
-  await_state: /tmp/medusa_await_state.json
+# To run them on another device, set its address here. /graph, /program and
+# /live then redirect there, and the settings below are not used.
+# apps_url: http://other-device:5002
 
+# This server's own address, which the editors use to reach files.
+server_url: http://localhost:5000
 
-# MEDUSA Graph Editor Configuration
-# Copy this file and modify for your setup
+# Name shown on the "Send to" button, and where the logo links to
+device_name: MEDUSA
+home_url: /
 
-# URL to POST graph configuration to
-# The graph JSON will be sent as a POST request body
-device_url: "http://localhost:5000//graph"
-
-# Display name for the device (shown on the "Send to" button)
-device_name: "MEDUSA"
-
-# Path to a YAML file containing the ELN API key, e.g.:
-#   ELN_API_KEY: "your-key-here"
-# Falls back to the ELN_API_KEY environment variable if the file is missing.
-eln_api_key_path: "/home/medusa/MEDUSA/config/apikey.yaml"
-
-# ELN experiments endpoint. Defaults to the lab's ELN.
-# eln_url: "https://eln.ddomlab.org/api/v2/experiments"
-
-# Home URL - where the logo links to
-# Set this to your main server's index page
-home_url: "/"
+# Folder for schemas edited in the browser. Default: $MEDUSA_APPS_HOME, then
+# inside the medusa-apps code.
+apps_home: ~/medusa-apps-data

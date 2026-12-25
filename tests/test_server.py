@@ -24,7 +24,12 @@ def test_health_reports_test_mode(server):
 def test_config_stays_inside_the_workspace(server):
     config = yaml.safe_load((server.root / "config.yml").read_text())
     control = {k: v for k, v in config["control"].items() if k != "runner_cmd"}
-    for path in [*control.values(), *config["managed_directories"].values(), config["eln_api_key_path"]]:
+    for path in [
+        *control.values(),
+        *config["managed_directories"].values(),
+        config["eln_api_key_path"],
+        config["apps_home"],
+    ]:
         assert Path(path).is_relative_to(server.root)
 
 
@@ -39,6 +44,15 @@ def test_existing_files_are_kept(tmp_path):
 def test_fake_camera(server):
     server.post("/api/camera/start")
     assert server.get("/api/camera/status").json()["active"] is True
+
+
+@needs_runner
+def test_live_session_program_is_added_if_missing(server):
+    program = server.root / "config" / "live_control.yaml"
+    program.unlink()
+    r = server.post("/control/start", {"live_session": True})
+    assert (r.status_code, r.json()["yaml_file"]) == (200, "live_control.yaml"), r.text
+    assert program.exists()
 
 
 # ---------------------------------------------------------------- ELN import
