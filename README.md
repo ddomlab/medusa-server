@@ -1,47 +1,83 @@
 # MEDUSA Flask Server - Usage Guide
 
-## Project Structure
-
-```
-medusa_project/
-├── app.py                           # Main application
-├── file_management_blueprint.py     # File API blueprint
-├── example_custom_blueprint.py      # Example custom blueprint
-├── server_config.yml                # Configuration
-│
-├── configs/                         # Managed directories
-├── experiments/
-├── graphs/
-├── data/
-└── logs/
-```
-
 ## Quick Start
 
-### 1. Install Dependencies
 ```bash
-pip install flask pyyaml
-```
-
-### 2. Run Server
-```bash
-python app.py
-```
-
-### 3. Test
-```bash
+uv sync                                        # needs ../medusa-apps, see "Editors on another device"
+mkdir -p ~/medusa-data/config
+cp config-ex.yml ~/medusa-data/config/server.yml   # then edit
+export MEDUSA_WORKDIR=~/medusa-data
+uv run python app.py
 curl http://localhost:5000/health
-curl http://localhost:5000/api/files
 ```
+
+With gunicorn, from this folder: `uv run gunicorn -b 0.0.0.0:5000 --threads 8 app:app`,
+or `"app:create_app('/path/to/server.yml')"` for a specific config file. Use one
+worker process.
+
+## Where things are
+
+Nothing specific to one machine has to be inside the code:
+
+```
+~/medusa-data/            control.workdir, or $MEDUSA_WORKDIR
+├── config/
+│   ├── server.yml        this server's settings (see config-ex.yml)
+│   ├── apikey.yaml       ELN_API_KEY: ...
+│   ├── default_settings/, live_control.yaml   added by the runner if missing
+│   └── graph_history.json
+├── programs/  graphs/  logs/
+~/medusa-apps-data/       apps_home: editor schemas changed in the browser
+```
+
+The config file is looked for in: `--config`, `$MEDUSA_WORKDIR/config/server.yml`,
+then `config.yml` in the current folder. A setting in the file wins over the
+environment variable. The start of the log says which file and folder are used.
+
+The files the runner and server share during a run stay in `/tmp`. The runner's
+paths are fixed, so they can't be changed in the config (`settings.py` lists them).
+
+### Moving an existing device to a data folder
+
+`scripts/move_data_folder.py` copies the data out of the checkouts and writes
+`server.yml` from the current `config.yml`. It never moves, deletes or overwrites
+anything, and without `--apply` it only shows the plan.
+
+Run it **before updating the checkouts**, because the MEDUSA update removes
+`config/default_settings` and `config/live_control.yaml`:
+
+```bash
+cd ~/medusa-server
+git fetch
+git show origin/main:scripts/move_data_folder.py > ~/move_data_folder.py
+.venv/bin/python ~/move_data_folder.py            # check the plan
+.venv/bin/python ~/move_data_folder.py --apply    # prints the remaining steps
+```
+
+`--server`, `--medusa`, `--apps`, `--data` and `--apps-data` change the folders.
+
+### Editors on another device
+
+The graph editor, YAML editor and live control come from medusa-apps and are
+served here by default. To run them elsewhere:
+
+1. On the other device, install medusa-apps and start `medusa-apps` (see its
+   README) with `server_url` and `home_url` pointing at this server, and `host: 0.0.0.0`.
+2. Here, set `apps_url: http://<other device>:5002`. The home page links stay the
+   same; `/graph`, `/program` and `/live` redirect.
+3. Optionally leave the package out: `uv sync --frozen --no-group apps`, then start
+   with `.venv/bin/python app.py`. `--frozen` is needed if there is no
+   `../medusa-apps` folder.
+
+The runner has to stay on this device.
+
+There is no login on either side. Anyone who can reach this port can start a run
+or delete files, so limit both ports to the devices that need them.
 
 ## Files Explained
 
 ### app.py
-Main application that:
-- Loads `server_config.yml`
-- Initializes file manager
-- Registers blueprints
-- Starts Flask server
+Reads the settings (`settings.py`), registers the blueprints and starts the server.
 
 ### file_management_blueprint.py
 Blueprint for file operations:
@@ -144,6 +180,14 @@ with `y` to confirm.
 Optional `control:` keys: `graphs_dir`, `graph_history_file` (defaults shown in
 `config-ex.yml`).
 
+## Versions in the ELN
+
+A run with an ELN ID uploads `versions.yaml` with the git commit of each part.
+The runner finds its own and the drivers' commits; this server passes along its
+commit and medusa-apps' (`versions.py`), read when the server started. `-dirty`
+after a commit means tracked files had local edits. Packages installed from PyPI
+show a version number instead.
+
 ## Import from ELN
 
 "Import from ELN" on the homepage copies the program and machine graph attached
@@ -172,11 +216,11 @@ uv run python app.py --test                # fresh temporary folder, removed on 
 uv run python app.py --test ~/medusa-test  # keep files between runs
 ```
 
-Opens on http://127.0.0.1:5001 (`--port` to change). It ignores `config.yml`
+Opens on http://127.0.0.1:5001 (`--port` to change). It ignores your config file
 and touches nothing outside its folder, so it runs on any machine, including
 the lab machine during a real experiment:
 
-- **START, COMPILE and SIMULATE** launch the real runner from `../MEDUSA/.venv`
+- **START, COMPILE and SIMULATE** launch the real runner from `../MEDUSA/.venv` (or `$MEDUSA_REPO/.venv`)
   through `sandbox/runner.py`, which only allows simulated hardware. START
   still behaves like a live run: stage timing, manual interventions, live
   commands, graph-change warnings and ELN uploads. Without that repo the pages

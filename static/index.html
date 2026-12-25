@@ -835,7 +835,7 @@
             </div>
             <div class="sidebar-section">
                 <div class="sidebar-title">External Tools</div>
-                <a href="https://pth.ddomlab.org/pth/dashboard" target="_blank" class="nav-button">
+                <a id="pth-link" href="https://pth.ddomlab.org/pth/dashboard" target="_blank" class="nav-button">
                     <span class="nav-icon">🌡️</span>
                     <span>PTH Sensor</span>
                 </a>
@@ -1737,6 +1737,7 @@
 
         fetch('/health').then(r => r.json()).then(d => {
             if (d.test_mode) document.getElementById('online-label').textContent = 'TEST MODE — SIMULATED HARDWARE';
+            if (d.pth_dashboard_url) document.getElementById('pth-link').href = d.pth_dashboard_url;
         }).catch(() => {});
         pollStatus();
         pollLogs().then(pollHardware);

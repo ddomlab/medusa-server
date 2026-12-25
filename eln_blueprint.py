@@ -8,7 +8,6 @@ Endpoints:
 
 import logging
 import os
-from pathlib import Path
 from typing import Optional
 
 import requests
@@ -16,10 +15,9 @@ import yaml
 from flask import Blueprint, jsonify, request
 
 import eln_import
+from settings import Settings
 
 logger = logging.getLogger(__name__)
-
-DEFAULT_ELN_URL = "https://eln.ddomlab.org/api/v2/experiments"
 
 
 class ElnError(Exception):
@@ -30,34 +28,21 @@ class ElnError(Exception):
         self.status = status
 
 
-def create_blueprint(config_path: str = "config.yml"):
+def create_blueprint(settings: Settings):
     bp = Blueprint("eln", __name__)
 
-    with open(config_path, "r") as f:
-        config = yaml.safe_load(f)
-
-    api_key_path = config.get("eln_api_key_path")
-    experiments_url = config.get("eln_url", DEFAULT_ELN_URL).rstrip("/") + "/"
-
-    # Where imports are saved; same keys and defaults as control_blueprint.
-    ctrl = config.get("control", {})
-    workdir = Path(ctrl.get("workdir", "~/MEDUSA")).expanduser()
-    programs_dir = Path(
-        ctrl.get("programs_dir", ctrl.get("tasks_yaml_dir", "~/MEDUSA/programs"))
-    ).expanduser()
-    graphs_dir = Path(ctrl.get("graphs_dir", workdir / "graphs")).expanduser()
+    experiments_url = settings.eln_url.rstrip("/") + "/"
 
     def _load_api_key() -> Optional[str]:
         """Load the ELN API key from the configured YAML file, falling back to the ELN_API_KEY env var."""
-        if api_key_path:
-            path = Path(api_key_path).expanduser()
-            if path.exists():
-                try:
-                    key = yaml.safe_load(path.read_text()).get("ELN_API_KEY")
-                    if key:
-                        return key
-                except Exception as exc:
-                    logger.warning(f"Could not read {path}: {exc}")
+        path = settings.eln_api_key_path
+        if path.exists():
+            try:
+                key = yaml.safe_load(path.read_text()).get("ELN_API_KEY")
+                if key:
+                    return key
+            except Exception as exc:
+                logger.warning(f"Could not read {path}: {exc}")
         return os.getenv("ELN_API_KEY") or None
 
     def _eln_get(path: str = "", params: dict | None = None) -> requests.Response:
@@ -100,7 +85,9 @@ def create_blueprint(config_path: str = "config.yml"):
 
         uploads = _eln_get(f"{exp_id}/uploads").json()
         try:
-            result = eln_import.import_experiment(exp_id, uploads, download, programs_dir, graphs_dir)
+            result = eln_import.import_experiment(
+                exp_id, uploads, download, settings.programs_dir, settings.graphs_dir
+            )
         except eln_import.ImportFailed as exc:
             return jsonify({"error": str(exc)}), 422
         except OSError as exc:

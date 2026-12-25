@@ -7,10 +7,17 @@ requires-python = ">=3.12"
 dependencies = [
     "flask>=3.1.3",
     "gunicorn>=26.0.0",
-    "medusa-apps",
     "pyyaml>=6.0.3",
     "requests>=2.34.2",
 ]
+
+# The editors and live control. Installed by default; leave them out with
+# `uv sync --no-group apps` if they run on another device (see apps_url in config-ex.yml).
+[dependency-groups]
+apps = ["medusa-apps"]
+
+[tool.uv]
+default-groups = ["apps"]
 
 [tool.uv.sources]
 medusa-apps = { path = "../medusa-apps", editable = true }

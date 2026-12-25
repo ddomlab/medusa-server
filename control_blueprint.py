@@ -3,6 +3,7 @@ MEDUSA experiment process control blueprint.
 
 Endpoints:
   POST /control/start   {"yaml_file": "name.yaml"}  — launch experiment
+                        {"live_session": true}      — launch the live-control program
   GET  /control/graph-check?yaml_file=name.yaml      — last-used-graph comparison
   POST /control/stop                                 — stop running experiment
   GET  /control/status                               — check if running
@@ -13,6 +14,7 @@ Endpoints:
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import threading
@@ -25,56 +27,70 @@ import yaml
 from flask import Blueprint, jsonify, request
 
 import graph_history
+import versions
+from settings import WORKDIR_ENV_VAR, Settings
 
 logger = logging.getLogger(__name__)
 
 
-def create_blueprint(config_path: str = "config.yml"):
+def create_blueprint(settings: Settings):
     bp = Blueprint("control", __name__)
 
-    with open(config_path, "r") as f:
-        config = yaml.safe_load(f)
-
-    ctrl = config.get("control", {})
-
-    python_exe_config = ctrl.get("python_exe")
-    runner_cmd_config = ctrl.get("runner_cmd")  # replaces the whole command; used by --test
-
-    # Runner working directory (contains programs/, graphs/, config/, logs/);
-    # exported as MEDUSA_WORKDIR so `python -m medusa_runner` resolves its
-    # directories against it.
-    workdir = Path(ctrl.get("workdir", "~/MEDUSA")).expanduser()
-
-    programs_dir = Path(
-        ctrl.get("programs_dir", ctrl.get("tasks_yaml_dir", "~/MEDUSA/programs"))
-    ).expanduser()
-
-    pid_file = Path(ctrl.get("pid_file", "/tmp/medusa_experiment.pid"))
-    start_file = pid_file.with_suffix(".start")
-    stderr_log = Path(ctrl.get("stderr_log", "/tmp/medusa_experiment.err"))
-    intervention_request = Path(ctrl.get("intervention_request", "/tmp/medusa_intervention.json"))
-    intervention_ack = Path(ctrl.get("intervention_ack", "/tmp/medusa_intervention.ack"))
-    hardware_state = Path(ctrl.get("hardware_state", "/tmp/medusa_hardware.json"))
-    compiled_yaml = Path(ctrl.get("compiled_yaml", "/tmp/medusa_compiled.yaml"))
-    graph_file = Path(ctrl.get("graph_file", "/tmp/current_graph.json")).expanduser()
-    command_file = Path(ctrl.get("command_file", "/tmp/medusa_live_commands.yaml"))
-    await_state = Path(ctrl.get("await_state", "/tmp/medusa_await_state.json"))
-
+    workdir = settings.workdir
+    programs_dir = settings.programs_dir
+    graphs_dir = settings.graphs_dir
     # Written by the runner after every live run (see
     # MEDUSA/src/medusa_runner/graph_history.py); read here to warn before launch.
-    graphs_dir = Path(ctrl.get("graphs_dir", workdir / "graphs")).expanduser()
-    graph_history_file = Path(
-        ctrl.get("graph_history_file", workdir / "config" / graph_history.HISTORY_FILENAME)
-    ).expanduser()
+    graph_history_file = settings.graph_history_file
+
+    pid_file = settings.pid_file
+    start_file = pid_file.with_suffix(".start")
+    stderr_log = settings.stderr_log
+    hardware_state = settings.hardware_state
+    intervention_request = settings.shared_files["intervention_request"]
+    intervention_ack = settings.shared_files["intervention_ack"]
+    compiled_yaml = settings.shared_files["compiled_yaml"]
+    graph_file = settings.shared_files["graph_file"]
+    command_file = settings.shared_files["command_file"]
+    await_state = settings.shared_files["await_state"]
+
+    # Read once: this is the code the server is running, even if the checkout is updated later.
+    server_versions = json.dumps(versions.collect_versions())
+
+    def _runner_env() -> dict[str, str]:
+        return {
+            **os.environ,
+            WORKDIR_ENV_VAR: str(workdir),
+            versions.SERVER_VERSIONS_ENV_VAR: server_versions,
+        }
 
     # ------------------------------------------------------------------ helpers
 
-    def _runner_cmd() -> list[str]:
-        """Command that starts the runner; its arguments are appended."""
-        if runner_cmd_config:
-            return list(runner_cmd_config)
-        python_exe = python_exe_config or workdir / ".venv" / "bin" / "python"
-        return [str(Path(python_exe).expanduser()), "-m", "medusa_runner"]
+    def _runner_missing() -> str | None:
+        """Why the runner can't be started, or None if its Python is there."""
+        executable = settings.runner_command()[0]
+        if shutil.which(executable):
+            return None
+        return (
+            f"runner Python not found: {executable}. Set control.python_exe in {settings.config_path} "
+            "to the Python that has medusa-runner installed"
+        )
+
+    def _add_live_program() -> None:
+        """Have the runner add its default live program to the data folder."""
+        try:
+            subprocess.run(
+                [*settings.runner_command(), "--init"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                env=_runner_env(),
+                timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning(f"Could not add default settings to {workdir}: {exc}")
+
+    if problem := _runner_missing():
+        logger.warning(f"Experiments can't be started: {problem}")
 
     def _read_pid() -> int | None:
         try:
@@ -136,7 +152,8 @@ def create_blueprint(config_path: str = "config.yml"):
     @bp.route("/start", methods=["POST"])
     def start_experiment():
         data = request.get_json(silent=True) or {}
-        yaml_file = data.get("yaml_file", "").strip()
+        live_session = data.get("live_session") is True
+        yaml_file = settings.live_program.name if live_session else data.get("yaml_file", "").strip()
         graph_override = data.get("graph_override", "").strip()
         if not yaml_file:
             return jsonify({"error": "yaml_file is required"}), 400
@@ -176,9 +193,14 @@ def create_blueprint(config_path: str = "config.yml"):
         if _is_running(pid):
             return jsonify({"error": "experiment already running", "pid": pid}), 409
 
-        yaml_path = programs_dir / yaml_file
+        if problem := _runner_missing():
+            return jsonify({"error": problem}), 500
+
+        yaml_path = settings.live_program if live_session else programs_dir / yaml_file
+        if live_session and not yaml_path.exists():
+            _add_live_program()
         if not yaml_path.exists():
-            return jsonify({"error": f"yaml file not found: {yaml_file}"}), 404
+            return jsonify({"error": f"yaml file not found: {yaml_path if live_session else yaml_file}"}), 404
 
         # Guard against running a protocol against an unexpected machine graph.
         # The user acknowledges once per launch by re-posting with ack_graph.
@@ -192,7 +214,7 @@ def create_blueprint(config_path: str = "config.yml"):
                 }
             ), 409
 
-        cmd = [*_runner_cmd(), str(yaml_path), "--yes"]
+        cmd = [*settings.runner_command(), str(yaml_path), "--yes"]
         if eln_id is not None:
             cmd.append(f"--eln={eln_id}")
         if steps is not None:
@@ -215,7 +237,7 @@ def create_blueprint(config_path: str = "config.yml"):
                 stderr=log_fh,
                 start_new_session=True,  # detach from terminal; survives server restart
                 cwd=str(workdir),
-                env={**os.environ, "MEDUSA_WORKDIR": str(workdir)},
+                env=_runner_env(),
             )
             log_fh.close()  # parent's fd copy can close; child keeps its own
 

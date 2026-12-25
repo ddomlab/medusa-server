@@ -24,11 +24,14 @@ logger = logging.getLogger(__name__)
 
 REPO = Path(__file__).resolve().parent.parent
 SEED = Path(__file__).resolve().parent / "seed"
-MEDUSA_REPO = REPO.parent / "MEDUSA"  # the runner's repo, checked out next to this one
+# The runner's repo: checked out next to this one unless $MEDUSA_REPO says otherwise.
+MEDUSA_REPO = Path(os.environ.get("MEDUSA_REPO") or REPO.parent / "MEDUSA").expanduser().resolve()
 
 
 def write_workspace(root: Path, port: int) -> Path:
     """Fill root with everything the server needs, keeping files already there. Returns the config path."""
+    if (root / "config" / "server.yml").exists():
+        raise SystemExit(f"{root} is a real data folder. Use another folder for the test server.")
     for source in SEED.rglob("*"):
         target = root / source.relative_to(SEED)
         if source.is_file() and not target.exists():
@@ -36,9 +39,6 @@ def write_workspace(root: Path, port: int) -> Path:
             shutil.copyfile(source, target)
     for name in ("logs", "run"):
         (root / name).mkdir(parents=True, exist_ok=True)
-    defaults = MEDUSA_REPO / "config" / "default_settings"
-    if defaults.is_dir():
-        shutil.copytree(defaults, root / "config" / "default_settings", dirs_exist_ok=True)
     (root / "config" / "apikey.yaml").write_text("ELN_API_KEY: test\n")
 
     base_url = f"http://127.0.0.1:{port}"
@@ -63,7 +63,8 @@ def write_workspace(root: Path, port: int) -> Path:
             "intervention_request": str(run / "intervention.json"),
             "intervention_ack": str(run / "intervention.ack"),
         },
-        "device_url": f"{base_url}/graph",
+        "server_url": base_url,
+        "apps_home": str(root / "apps"),
         "device_name": "MEDUSA (test)",
         "home_url": "/",
         "eln_api_key_path": str(root / "config" / "apikey.yaml"),
@@ -82,7 +83,7 @@ def create_app(root: Path, port: int):
     from .fakes import create_camera_blueprint, create_eln_blueprint
 
     medusa_app = MedusaApp(
-        str(write_workspace(root, port)), camera_blueprint=create_camera_blueprint(), test_mode=True
+        str(write_workspace(root, port)), custom_camera_blueprint=create_camera_blueprint(), test_mode=True
     )
     medusa_app.register_blueprint(create_eln_blueprint(SEED), url_prefix="/fake-eln")
     return medusa_app
