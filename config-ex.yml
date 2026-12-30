@@ -39,6 +39,14 @@ control:
 #   graphs: ~/medusa-data/graphs
 #   logs: ~/medusa-data/logs
 
+# Updates with medusa_deploy.py. `restart` is required: the command that restarts
+# this server, run without a password prompt. The checkouts default to the
+# folders next to this one.
+# deploy:
+#   restart: systemctl --user restart medusa-server
+#   medusa: ~/MEDUSA
+#   medusa_apps: ~/medusa-apps
+
 # Lab services. The runner reads these three addresses too, but only from
 # <workdir>/config/server.yml. Defaults: the lab's own.
 # eln_url: https://eln.ddomlab.org/api/v2/experiments

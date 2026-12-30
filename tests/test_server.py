@@ -8,6 +8,7 @@ import yaml
 
 import sandbox
 from conftest import needs_runner
+from run_lock import run_lock
 
 # ---------------------------------------------------------------- server
 
@@ -128,6 +129,14 @@ def test_compile_and_simulate(server, mode):
     log = server.run_to_end(yaml_file="quick_transfer.yaml", mode=mode)
     assert "All stages complete" in log and "ERROR" not in log, log
     assert server.get("/control/compiled").json()["total_steps"] == 5
+
+
+@needs_runner
+def test_start_is_refused_while_a_terminal_run_or_update_has_the_lock(server):
+    with run_lock(server.root / "run" / "run.lock"):
+        r = server.post("/control/start", {"yaml_file": "quick_transfer.yaml", "mode": "sim"})
+    assert r.status_code == 409
+    assert "another run is in progress" in r.json()["error"]
 
 
 @needs_runner

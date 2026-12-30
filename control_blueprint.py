@@ -28,6 +28,7 @@ from flask import Blueprint, jsonify, request
 
 import graph_history
 import versions
+from run_lock import RunLocked, run_lock
 from settings import WORKDIR_ENV_VAR, Settings
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,11 @@ def create_blueprint(settings: Settings):
         pid = _read_pid()
         if _is_running(pid):
             return jsonify({"error": "experiment already running", "pid": pid}), 409
+        try:
+            with run_lock(settings.shared_files["run_lock"]):
+                pass  # free; the runner takes it for the whole run
+        except RunLocked as exc:
+            return jsonify({"error": str(exc)}), 409
 
         if problem := _runner_missing():
             return jsonify({"error": problem}), 500

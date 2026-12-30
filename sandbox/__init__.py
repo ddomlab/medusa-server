@@ -60,6 +60,7 @@ def write_workspace(root: Path, port: int) -> Path:
             "graph_file": str(run / "graph.json"),
             "command_file": str(run / "live_commands.yaml"),
             "await_state": str(run / "await_state.json"),
+            "run_lock": str(run / "run.lock"),
             "intervention_request": str(run / "intervention.json"),
             "intervention_ack": str(run / "intervention.ack"),
         },

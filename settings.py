@@ -30,6 +30,7 @@ SHARED_FILES = {
     "graph_file": "/tmp/current_graph.json",
     "command_file": "/tmp/medusa_live_commands.yaml",
     "await_state": "/tmp/medusa_await_state.json",
+    "run_lock": "/tmp/medusa_run.lock",
 }
 
 
@@ -98,6 +99,10 @@ class Settings:
         self.camera = self.raw.get("camera") or {}
         # Address of the editors and live control when they run on their own; see app.py.
         self.apps_url = (self.raw.get("apps_url") or "").rstrip("/")
+
+        # How medusa_deploy.py updates this device.
+        self.deploy = self.raw.get("deploy") or {}
+        self.deploy_state = self.config_dir / "deploy.json"
 
     def runner_command(self) -> list[str]:
         """Command that starts the runner; its arguments are appended."""

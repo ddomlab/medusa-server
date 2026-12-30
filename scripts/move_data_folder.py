@@ -34,6 +34,7 @@ SHARED_FILE_KEYS = (
     "graph_file",
     "command_file",
     "await_state",
+    "run_lock",
 )
 # Now found in the data folder, or replaced by it.
 MOVED_KEYS = ("programs_dir", "tasks_yaml_dir", "graphs_dir", "graph_history_file")
