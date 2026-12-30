@@ -20,6 +20,9 @@ import yaml
 # Attached by the runner, never a program or a graph: not worth downloading.
 RUNNER_OUTPUTS = {"versions.yaml", "compiled.yaml", "pth.json"}
 
+# What a run attaches its own program and graph as. An import prefers these.
+RUN_INPUTS = {"instructions.yaml", "graph.json"}
+
 # Medusa rejects any other link type (MedusaGraph.EDGE_TYPES).
 LINK_TYPES = {"volumetric", "gas", "thermal", "mechanical"}
 
@@ -112,9 +115,9 @@ def _pick_program(uploads: list[dict], download: Callable[[dict], bytes]) -> tup
 
 
 def _pick_graph(
-    uploads: list[dict], download: Callable[[dict], bytes], cfg: dict
+    uploads: list[dict], download: Callable[[dict], bytes], cfg: dict | None
 ) -> tuple[dict, bytes, dict]:
-    """graph.json if attached, otherwise the newest JSON that is a graph fitting the program."""
+    """graph.json if attached, otherwise the newest JSON that is a graph fitting the program, if given."""
     rejected = []
     for upload in _candidates(uploads, (".json",), "graph.json"):
         is_graph_json = upload["real_name"].lower() == "graph.json"
@@ -124,7 +127,7 @@ def _pick_graph(
             error = graph_error(graph)
         except ValueError:
             error = "not valid JSON"
-        if error is None and not is_graph_json:
+        if error is None and cfg is not None and not is_graph_json:
             missing = missing_nodes(cfg, graph)
             if missing:
                 error = f"lacks {', '.join(missing)}"
@@ -135,7 +138,9 @@ def _pick_graph(
             raise ImportFailed(f"The attached graph.json is not usable: {error}.")
         rejected.append(f"{upload['real_name']} ({error})")
     detail = f" Checked: {', '.join(rejected)}." if rejected else ""
-    raise ImportFailed(f"This experiment has no graph.json or other compatible graph attached.{detail}")
+    raise ImportFailed(
+        f"This experiment has no graph.json or other {'compatible ' if cfg else ''}graph attached.{detail}"
+    )
 
 
 def _slug(name: str) -> str:
@@ -173,6 +178,16 @@ def _find_same_graph(graphs_dir: Path, graph: dict, declared: str) -> str | None
     return None
 
 
+def _save_graph(exp_id: int, graphs_dir: Path, declared: str, raw: bytes, graph: dict) -> tuple[str, bool]:
+    """Returns the filename, and whether an identical graph was already there."""
+    declared = Path(declared).name
+    existing = _find_same_graph(graphs_dir, graph, declared)
+    if existing is not None:
+        return existing, True
+    stem = f"eln{exp_id}_{_slug(Path(declared).stem) or 'graph'}"
+    return _save(graphs_dir, stem, ".json", raw), False
+
+
 def _set_graph_layout(text: str, cfg: dict, graph_file: str) -> str:
     """Point the program at graph_file, keeping its formatting and comments where possible."""
     if cfg["metadata"].get("graph_layout") == graph_file:
@@ -201,12 +216,8 @@ def import_experiment(
     program_upload, text, cfg = _pick_program(uploads, download)
     graph_upload, raw_graph, graph = _pick_graph(uploads, download, cfg)
 
-    declared = Path(str(cfg["metadata"].get("graph_layout") or graph_upload["real_name"])).name
-    graph_file = _find_same_graph(graphs_dir, graph, declared)
-    graph_reused = graph_file is not None
-    if graph_file is None:
-        stem = f"eln{exp_id}_{_slug(Path(declared).stem) or 'graph'}"
-        graph_file = _save(graphs_dir, stem, ".json", raw_graph)
+    declared = str(cfg["metadata"].get("graph_layout") or graph_upload["real_name"])
+    graph_file, graph_reused = _save_graph(exp_id, graphs_dir, declared, raw_graph, graph)
 
     text = _set_graph_layout(text, cfg, graph_file)
     name = cfg["metadata"].get("name") or Path(program_upload["real_name"]).stem
@@ -221,3 +232,12 @@ def import_experiment(
         "source_graph": graph_upload["real_name"],
         "missing_nodes": missing_nodes(cfg, graph),
     }
+
+
+def import_graph(
+    exp_id: int, uploads: list[dict], download: Callable[[dict], bytes], graphs_dir: Path
+) -> dict:
+    """Save only the experiment's graph, for the graph editor. It needs no program."""
+    upload, raw, graph = _pick_graph(uploads, download, None)
+    graph_file, reused = _save_graph(exp_id, graphs_dir, upload["real_name"], raw, graph)
+    return {"graph_file": graph_file, "graph_reused": reused, "source_graph": upload["real_name"]}

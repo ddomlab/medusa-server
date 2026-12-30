@@ -204,6 +204,13 @@ to an ELN experiment onto this device and selects the program. It calls
   the same graph is already in `graphs/`, that file is used instead. The saved
   program's `graph_layout` points at the graph that was chosen.
 
+The editors' **ELN** button opens the same files in the editor. In the graph
+editor it adds `?want=graph`, which needs no program. **Upload** there calls
+`POST /eln/experiments/<id>/uploads`, which attaches the open program and its
+graph, or the open graph, under their own names. Nothing in the ELN is replaced.
+If a run has already attached `instructions.yaml` or `graph.json`, an import
+still prefers those, and the answer lists them in `run_files`.
+
 The ELN Experiment ID field is left alone, so a run isn't reported to the
 imported experiment unless you enter its ID.
 
