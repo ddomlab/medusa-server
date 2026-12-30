@@ -74,6 +74,49 @@ The runner has to stay on this device.
 There is no login on either side. Anyone who can reach this port can start a run
 or delete files, so limit both ports to the devices that need them.
 
+## Updating the device
+
+`medusa_deploy.py` updates the MEDUSA, medusa-apps and medusa-server checkouts
+together. Set `deploy.restart` in `server.yml` first, then run it with this
+server's Python:
+
+```bash
+.venv/bin/python medusa_deploy.py status            # installed and available commits
+.venv/bin/python medusa_deploy.py update            # install the newest main
+.venv/bin/python medusa_deploy.py preview feature/x # test server only, simulated hardware
+.venv/bin/python medusa_deploy.py use feature/x     # install a branch to try it on the hardware
+.venv/bin/python medusa_deploy.py use main          # back to main
+.venv/bin/python medusa_deploy.py rollback          # back to what was installed before
+.venv/bin/python medusa_deploy.py auto on           # install main automatically
+```
+
+A feature that spans repositories uses the same branch name in each one.
+Repositories without that branch use `main`.
+
+Each update:
+
+1. Downloads the new code to a temporary folder. A test server there opens the
+   pages, then compiles and simulates a program with this device's own drivers.
+   Any error in the log rejects the new code.
+2. Waits for the run lock, so no experiment is running and none can start.
+3. Changes the checkouts, restarts the server and checks that `/health` reports
+   the new commits. If not, it puts the old code back and restarts again.
+
+With `auto on`, a systemd timer does this every five minutes. It waits until
+`main` has been unchanged for ten minutes, so that pull requests merged one after
+another are installed together. It reports updates and failures to Slack, and
+does not retry rejected commits. `use <branch>` and `rollback` pause it until
+`use main`.
+
+Things to know:
+
+- The checkouts are left on a commit instead of a branch ("detached HEAD"), so
+  use this script on the device and not `git pull`. It refuses to run if a
+  checkout has local changes or commits that are not on GitHub.
+- It never changes the device drivers. If the runner needs a new or newer
+  package, the check fails until you install that package by hand.
+- What is installed is recorded in `<workdir>/config/deploy.json`.
+
 ## Files Explained
 
 ### app.py

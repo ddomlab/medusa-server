@@ -1737,6 +1737,7 @@
 
         fetch('/health').then(r => r.json()).then(d => {
             if (d.test_mode) document.getElementById('online-label').textContent = 'TEST MODE — SIMULATED HARDWARE';
+            else if (d.trial_branch) document.getElementById('online-label').textContent = 'TRYING BRANCH ' + d.trial_branch;
             if (d.pth_dashboard_url) document.getElementById('pth-link').href = d.pth_dashboard_url;
         }).catch(() => {});
         pollStatus();

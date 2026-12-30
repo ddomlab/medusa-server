@@ -34,6 +34,7 @@ replace("INTERVENTION_REQUEST_PATH", Path(control["intervention_request"]))
 replace("INTERVENTION_ACK_PATH", Path(control["intervention_ack"]))
 replace("LIVE_COMMAND_PATH", Path(control["command_file"]))
 replace("AWAIT_STATE_PATH", Path(control["await_state"]))
+replace("RUN_LOCK_PATH", Path(control["run_lock"]))
 replace("UPLOAD_PLAN_PATH", workdir / "run" / "compiled_upload.yaml")
 
 

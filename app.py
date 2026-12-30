@@ -15,6 +15,7 @@ installed. With `apps_url` set, they run elsewhere and /graph, /program and
 
 import argparse
 import html
+import json
 from importlib.util import find_spec
 from pathlib import Path
 from flask import Flask, jsonify, redirect, request, send_from_directory
@@ -25,6 +26,7 @@ from camera_blueprint import create_blueprint as camera_blueprint
 from control_blueprint import create_blueprint as control_blueprint
 from eln_blueprint import create_blueprint as eln_blueprint
 from settings import Settings
+from versions import collect_versions
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -44,6 +46,7 @@ class MedusaApp:
         self.camera_blueprint = custom_camera_blueprint or camera_blueprint(self.settings.camera)
         self.test_mode = test_mode
         self.managed_dirs = {}
+        self.versions = collect_versions()  # of the code now running, whatever happens to the checkout later
 
         self._create_managed_dirs()
         init_file_manager(self.managed_dirs)
@@ -121,6 +124,8 @@ class MedusaApp:
                     "managed_directories": list(self.managed_dirs.keys()),
                     "test_mode": self.test_mode,
                     "pth_dashboard_url": self.settings.pth_dashboard_url,
+                    "versions": self.versions,
+                    "trial_branch": self._trial_branch(),
                 }
             )
 
@@ -145,6 +150,14 @@ class MedusaApp:
             page = (Path(self.app.root_path) / "static" / "camera-live.html").read_text()
             live_url = self.settings.camera.get("live_url")
             return page.replace(DEFAULT_CAMERA_LIVE_URL, html.escape(live_url)) if live_url else page
+
+    def _trial_branch(self) -> str | None:
+        """The feature branch medusa_deploy.py installed here, or None on main."""
+        try:
+            follow = json.loads(self.settings.deploy_state.read_text()).get("follow")
+        except (OSError, ValueError):
+            return None
+        return follow if follow != "main" else None
 
     def register_blueprint(self, blueprint, **options):
         """Register a custom Flask Blueprint"""
