@@ -119,6 +119,56 @@ def test_failed_import_saves_nothing(server, exp_id, status, message):
     assert sorted(server.root.rglob("*")) == before
 
 
+def test_import_graph_alone(server):
+    # 107 has no program, so only the graph can be imported.
+    r = server.post("/eln/experiments/107/import?want=graph")
+    assert (r.status_code, r.json()["graph_file"], r.json()["graph_reused"]) == (
+        200,
+        "test_machine.json",
+        True,
+    )
+    assert server.post("/eln/experiments/106/import?want=graph").status_code == 422
+    assert "graph attached" in server.post("/eln/experiments/108/import?want=graph").json()["error"]
+
+
+def test_uploaded_files_can_be_imported(server):
+    program = (server.root / "programs" / "quick_transfer.yaml").read_text() + "# from the editor\n"
+    graph = (server.root / "graphs" / "test_machine.json").read_text()
+    files = [{"name": "mine.yaml", "content": program}, {"name": "test_machine.json", "content": graph}]
+    r = server.post("/eln/experiments/108/uploads", {"files": files})
+    assert (r.status_code, r.json()) == (
+        200,
+        {"uploaded": ["mine.yaml", "test_machine.json"], "run_files": []},
+    )
+    result = do_import(server, 108)
+    assert result["source_yaml"] == "mine.yaml"
+    assert (server.root / "programs" / result["yaml_file"]).read_text().endswith("# from the editor\n")
+
+
+def test_upload_says_when_a_run_has_its_own_files(server):
+    files = [{"name": "mine.yaml", "content": "metadata: {}\n"}]
+    r = server.post("/eln/experiments/101/uploads", {"files": files})
+    assert r.json()["run_files"] == ["graph.json", "instructions.yaml"]
+
+
+@pytest.mark.parametrize(
+    "body, status",
+    [
+        ({}, 400),
+        ({"files": [{"name": "../x.yaml", "content": ""}]}, 400),
+        ({"files": [{"name": "x.exe", "content": ""}]}, 400),
+        ({"files": [{"name": "x.yaml", "content": 1}]}, 400),
+    ],
+)
+def test_bad_uploads_are_refused(server, body, status):
+    assert server.post("/eln/experiments/108/uploads", body).status_code == status
+
+
+def test_upload_to_a_missing_experiment(server):
+    files = [{"name": "x.yaml", "content": ""}]
+    assert server.post("/eln/experiments/999/uploads", {"files": files}).status_code == 404
+
+
 # ---------------------------------------------------------------- runner
 
 
